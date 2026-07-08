@@ -20,8 +20,9 @@ class ScanReducerTest {
     // region ViewAppeared
 
     @Test
-    fun viewAppeared_when_on_starts_scanning_and_emits_startScan() {
-        val prev = on()
+    fun viewAppeared_when_enabled_and_on_resumes_and_emits_startScan() {
+        // 사용자가 스캔을 켠 상태(userScanEnabled=true)로 재진입 → 재개.
+        val prev = on().copy(userScanEnabled = true)
         val next = reduceScan(prev, ScanAction.ViewAppeared)
 
         assertTrue(next.isForeground)
@@ -30,8 +31,20 @@ class ScanReducerTest {
     }
 
     @Test
+    fun viewAppeared_when_userScanDisabled_waits_and_emits_no_effect() {
+        // 최초 진입 대기: adapter on 이라도 명시적 시작(userScanEnabled) 전엔 스캔 안 함.
+        val prev = on() // userScanEnabled = false (기본)
+        val next = reduceScan(prev, ScanAction.ViewAppeared)
+
+        assertTrue(next.isForeground)
+        assertFalse(next.isScanning)
+        assertNull(scanEffect(ScanAction.ViewAppeared, prev, next))
+    }
+
+    @Test
     fun viewAppeared_when_off_does_not_scan_and_emits_no_effect() {
-        val prev = ScanState(adapterState = BluetoothAdapterState.off)
+        // 사용자가 켰어도(userScanEnabled=true) 어댑터 off 면 스캔 시작 막힘.
+        val prev = ScanState(adapterState = BluetoothAdapterState.off, userScanEnabled = true)
         val next = reduceScan(prev, ScanAction.ViewAppeared)
 
         assertTrue(next.isForeground)
@@ -42,7 +55,7 @@ class ScanReducerTest {
 
     @Test
     fun viewAppeared_when_unauthorized_does_not_scan() {
-        val prev = ScanState(adapterState = BluetoothAdapterState.unauthorized)
+        val prev = ScanState(adapterState = BluetoothAdapterState.unauthorized, userScanEnabled = true)
         val next = reduceScan(prev, ScanAction.ViewAppeared)
 
         assertFalse(next.isScanning)
@@ -51,16 +64,66 @@ class ScanReducerTest {
 
     // endregion
 
+    // region ScanToggled
+
+    @Test
+    fun scanToggled_when_on_and_foreground_starts_and_emits_startScan() {
+        val prev = on().copy(isForeground = true) // userScanEnabled = false
+        val next = reduceScan(prev, ScanAction.ScanToggled)
+
+        assertTrue(next.userScanEnabled)
+        assertTrue(next.isScanning)
+        assertEquals(ScanEffect.StartScan, scanEffect(ScanAction.ScanToggled, prev, next))
+    }
+
+    @Test
+    fun scanToggled_while_scanning_stops_and_emits_stopScan() {
+        val prev = on().copy(userScanEnabled = true, isForeground = true, isScanning = true)
+        val next = reduceScan(prev, ScanAction.ScanToggled)
+
+        assertFalse(next.userScanEnabled)
+        assertFalse(next.isScanning)
+        assertEquals(ScanEffect.StopScan, scanEffect(ScanAction.ScanToggled, prev, next))
+    }
+
+    @Test
+    fun scanToggled_when_adapter_off_sets_intent_but_does_not_scan() {
+        // off 에서 토글: 의도는 켜지되(userScanEnabled=true) 실제 스캔은 게이트로 막힘.
+        val prev = ScanState(adapterState = BluetoothAdapterState.off, isForeground = true)
+        val next = reduceScan(prev, ScanAction.ScanToggled)
+
+        assertTrue(next.userScanEnabled)
+        assertFalse(next.isScanning)
+        assertNull(scanEffect(ScanAction.ScanToggled, prev, next))
+    }
+
+    // endregion
+
     // region ViewStopped
 
     @Test
     fun viewStopped_stops_scanning_and_emits_stopScan() {
-        val prev = on().copy(isForeground = true, isScanning = true)
+        val prev = on().copy(userScanEnabled = true, isForeground = true, isScanning = true)
         val next = reduceScan(prev, ScanAction.ViewStopped)
 
         assertFalse(next.isForeground)
         assertFalse(next.isScanning)
+        assertTrue(next.userScanEnabled) // 의도는 유지(재개 대비)
         assertEquals(ScanEffect.StopScan, scanEffect(ScanAction.ViewStopped, prev, next))
+    }
+
+    @Test
+    fun stopped_then_reappeared_resumes_previously_enabled_scan() {
+        // 재개 시 켰던 스캔 유지: 스캔 중 백그라운드 이탈 후 재진입하면 스캔 재개.
+        val scanning = on().copy(userScanEnabled = true, isForeground = true, isScanning = true)
+
+        val stopped = reduceScan(scanning, ScanAction.ViewStopped)
+        assertFalse(stopped.isScanning)
+        assertTrue(stopped.userScanEnabled)
+
+        val resumed = reduceScan(stopped, ScanAction.ViewAppeared)
+        assertTrue(resumed.isScanning)
+        assertEquals(ScanEffect.StartScan, scanEffect(ScanAction.ViewAppeared, stopped, resumed))
     }
 
     // endregion
@@ -69,18 +132,23 @@ class ScanReducerTest {
 
     @Test
     fun adapterOff_while_scanning_stops_and_emits_stopScan() {
-        val prev = on().copy(isForeground = true, isScanning = true)
+        val prev = on().copy(userScanEnabled = true, isForeground = true, isScanning = true)
         val action = ScanAction.AdapterStateChanged(BluetoothAdapterState.off)
         val next = reduceScan(prev, action)
 
         assertEquals(BluetoothAdapterState.off, next.adapterState)
         assertFalse(next.isScanning)
+        assertTrue(next.userScanEnabled) // 의도 유지 — 어댑터 복귀 시 자동 재개
         assertEquals(ScanEffect.StopScan, scanEffect(action, prev, next))
     }
 
     @Test
-    fun adapterOn_while_foreground_resumes_and_emits_startScan() {
-        val prev = ScanState(adapterState = BluetoothAdapterState.off, isForeground = true)
+    fun adapterOn_while_foreground_and_enabled_resumes_and_emits_startScan() {
+        val prev = ScanState(
+            adapterState = BluetoothAdapterState.off,
+            userScanEnabled = true,
+            isForeground = true,
+        )
         val action = ScanAction.AdapterStateChanged(BluetoothAdapterState.on)
         val next = reduceScan(prev, action)
 
@@ -89,12 +157,27 @@ class ScanReducerTest {
     }
 
     @Test
-    fun adapterOn_while_backgrounded_does_not_scan() {
-        val prev = ScanState(adapterState = BluetoothAdapterState.off, isForeground = false)
+    fun adapterOn_while_enabled_but_backgrounded_does_not_scan() {
+        val prev = ScanState(
+            adapterState = BluetoothAdapterState.off,
+            userScanEnabled = true,
+            isForeground = false,
+        )
         val action = ScanAction.AdapterStateChanged(BluetoothAdapterState.on)
         val next = reduceScan(prev, action)
 
         // 포그라운드가 아니면 어댑터가 켜져도 스캔 시작 안 함(포그라운드 전용).
+        assertFalse(next.isScanning)
+        assertNull(scanEffect(action, prev, next))
+    }
+
+    @Test
+    fun adapterOn_while_userScanDisabled_does_not_scan() {
+        val prev = ScanState(adapterState = BluetoothAdapterState.off, isForeground = true)
+        val action = ScanAction.AdapterStateChanged(BluetoothAdapterState.on)
+        val next = reduceScan(prev, action)
+
+        // 명시적 시작 전엔 어댑터가 켜져도 스캔 안 함.
         assertFalse(next.isScanning)
         assertNull(scanEffect(action, prev, next))
     }

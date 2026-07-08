@@ -95,7 +95,11 @@ fun ScanListScreen(
             .statusBarsPadding()
             .padding(horizontal = 16.dp),
     ) {
-        ScanHeader(isScanning = state.isScanning)
+        ScanHeader(
+            isScanning = state.isScanning,
+            userScanEnabled = state.userScanEnabled,
+            onToggleScan = { viewModel.send(ScanAction.ScanToggled) },
+        )
 
         Spacer(Modifier.size(12.dp))
 
@@ -151,7 +155,11 @@ fun ScanListScreen(
 }
 
 @Composable
-private fun ScanHeader(isScanning: Boolean) {
+private fun ScanHeader(
+    isScanning: Boolean,
+    userScanEnabled: Boolean,
+    onToggleScan: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -165,8 +173,9 @@ private fun ScanHeader(isScanning: Boolean) {
             fontWeight = FontWeight.Medium,
             fontSize = 24.sp,
         )
-        if (isScanning) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // 인디케이터는 실제 스캔 여부(isScanning) 기준 — 의도(userScanEnabled)와 구분.
+            if (isScanning) {
                 Box(
                     modifier = Modifier
                         .size(8.dp)
@@ -176,10 +185,39 @@ private fun ScanHeader(isScanning: Boolean) {
                     text = "scanning",
                     color = BleColors.TextSecondary,
                     fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 6.dp),
+                    modifier = Modifier.padding(start = 6.dp, end = 12.dp),
                 )
             }
+            // 버튼 라벨은 의도(userScanEnabled) 기준 — 어댑터 off 여도 켠 상태면 "Stop".
+            ScanToggleButton(userScanEnabled = userScanEnabled, onClick = onToggleScan)
         }
+    }
+}
+
+/**
+ * Start/Stop 토글 버튼(design-scope §5 Primary = primary 배경 + 어두운 텍스트, 화면당 하나).
+ * 라벨은 사용자 의도(userScanEnabled)를 따른다: 켜짐 "Stop" / 꺼짐 "Start".
+ * 색(primary 배경)만이 아니라 텍스트 라벨로도 상태를 병행 전달한다(접근성 §7).
+ */
+@Composable
+private fun ScanToggleButton(
+    userScanEnabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 44.dp) // 탭 타겟 최소 44px(design-scope 레이아웃)
+            .background(BleColors.Primary, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = if (userScanEnabled) "Stop" else "Start",
+            color = BleColors.BgBase, // primary 위 어두운 텍스트(§5)
+            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+        )
     }
 }
 

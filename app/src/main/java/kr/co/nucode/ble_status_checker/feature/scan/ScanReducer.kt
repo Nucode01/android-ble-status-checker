@@ -14,29 +14,28 @@ sealed interface ScanEffect {
 /**
  * 순수 리듀서(D3). when 만으로 (state, action) 전이. 미정의/무효 조합은 상태 그대로 반환(자동 무시).
  *
- * 스캔 유지 조건 = `isForeground && adapterState == on`. 이 게이트로 off/미승인에서 스캔 시작을 막는다.
- *  - ViewAppeared(on)  → isScanning=true
- *  - ViewAppeared(off) → isScanning 유지 false (스캔 안 함)
- *  - ViewStopped       → isScanning=false
- *  - AdapterStateChanged: 포그라운드이면 on→재개 / off→중지
+ * 스캔 유지 조건 = `userScanEnabled && isForeground && adapterState == on`([shouldScan]).
+ * 이 3조건 게이트로 미시작/백그라운드/off·미승인에서 스캔 시작을 막는다.
+ *  - ScanToggled       : userScanEnabled 반전 → 게이트 재계산(on·foreground 면 시작/정지)
+ *  - ViewAppeared      : isForeground=true, userScanEnabled 유지 → 재계산(켜져 있던 스캔 재개)
+ *  - ViewStopped       : isForeground=false → isScanning=false (userScanEnabled 는 유지)
+ *  - AdapterStateChanged: adapterState 갱신 → 재계산(on→재개 / off→중지)
  *  - DeviceDiscovered  : 스캔 중일 때만 반영(늦게 온 콜백 무시), 같은 id 교체
  */
 fun reduceScan(state: ScanState, action: ScanAction): ScanState = when (action) {
-    ScanAction.ViewAppeared -> state.copy(
-        isForeground = true,
-        isScanning = state.adapterState == BluetoothAdapterState.on,
-        error = null,
-    )
+    ScanAction.ScanToggled -> state.copy(userScanEnabled = !state.userScanEnabled)
+        .let { it.copy(isScanning = shouldScan(it)) }
+
+    ScanAction.ViewAppeared -> state.copy(isForeground = true, error = null)
+        .let { it.copy(isScanning = shouldScan(it)) }
 
     ScanAction.ViewStopped -> state.copy(
         isForeground = false,
         isScanning = false,
     )
 
-    is ScanAction.AdapterStateChanged -> state.copy(
-        adapterState = action.state,
-        isScanning = state.isForeground && action.state == BluetoothAdapterState.on,
-    )
+    is ScanAction.AdapterStateChanged -> state.copy(adapterState = action.state)
+        .let { it.copy(isScanning = shouldScan(it)) }
 
     is ScanAction.DeviceDiscovered ->
         if (!state.isScanning) state // 스캔 중이 아니면 늦게 온 콜백 → 무시
@@ -46,6 +45,15 @@ fun reduceScan(state: ScanState, action: ScanAction): ScanState = when (action) 
 
     is ScanAction.ScanFailed -> state.copy(isScanning = false, error = action.message)
 }
+
+/**
+ * 스캔 게이트(D3). 사용자 의도 + 포그라운드 + 어댑터 on 3조건을 모두 만족해야 스캔한다.
+ * off/미승인/백그라운드/미시작에서는 false → 절대 스캔으로 전이하지 않는다.
+ */
+private fun shouldScan(state: ScanState): Boolean =
+    state.userScanEnabled &&
+        state.isForeground &&
+        state.adapterState == BluetoothAdapterState.on
 
 /**
  * 전이 기반 효과 계산(D3). isScanning 이 false→true 로 바뀌면 StartScan, true→false 면 StopScan.

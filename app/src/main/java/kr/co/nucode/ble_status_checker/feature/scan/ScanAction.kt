@@ -9,11 +9,14 @@ import kr.co.nucode.ble_status_checker.domain.ScanFilter
  * (state, action) 미정의 조합은 [reduceScan] 에서 자동 무시된다.
  */
 sealed interface ScanAction {
-    /** 화면이 포그라운드로 진입(ON_START). adapter on 이면 스캔 시작. */
+    /** 화면이 포그라운드로 진입(ON_START). userScanEnabled 유지 — 켜져 있으면 재개, 아니면 대기. */
     data object ViewAppeared : ScanAction
 
-    /** 화면이 백그라운드로 이탈(ON_STOP). 스캔 중지. */
+    /** 화면이 백그라운드로 이탈(ON_STOP). 스캔 중지(userScanEnabled 는 유지). */
     data object ViewStopped : ScanAction
+
+    /** Start/Stop 버튼 탭. 사용자 스캔 의도(userScanEnabled) 반전 → 게이트 재계산. */
+    data object ScanToggled : ScanAction
 
     /** Core onDeviceDiscovered 콜백. 같은 id 면 교체(실시간 RSSI). */
     data class DeviceDiscovered(val device: DiscoveredDevice) : ScanAction

@@ -89,7 +89,9 @@ fun DeviceDetailScreen(
             // 상단 고정 영역(헤더 등): 상태바 inset 만큼만 아래로. statusBars insets 는 top 만 있어
             // 하단은 화면 끝까지 유지 — 하단 고정 영역은 아래 Column 에서 navigationBarsPadding 로 별도 처리.
             .statusBarsPadding()
-            .padding(horizontal = 16.dp),
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         DetailHeader(
             deviceName = deviceName,
