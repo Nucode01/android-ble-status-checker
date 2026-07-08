@@ -1,6 +1,8 @@
 package kr.co.nucode.ble_status_checker.feature.devicedetail
 
+import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kr.co.nucode.ble_status_checker.domain.BlePhy
 import kr.co.nucode.ble_status_checker.domain.ConnectionState
 import kr.co.nucode.ble_status_checker.ui.theme.BleColors
 import kr.co.nucode.ble_status_checker.ui.theme.MonoFontFamily
@@ -54,7 +57,13 @@ fun DeviceDetailScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state = uiState.connection
+
+    // PHY 선택은 API 26+ 에서만 가능. Idle/Failed(미연결)일 때만 활성 — 연결 시 지정만(스코프).
+    val phySupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+    val phySelectable = phySupported &&
+        (state is ConnectionState.Idle || state is ConnectionState.Failed)
 
     // 포그라운드 전용 폴링(D4): ON_STOP → 폴링 일시정지(연결 유지), ON_START → 재개.
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -100,12 +109,23 @@ fun DeviceDetailScreen(
             fontSize = 13.sp,
         )
 
+        ActivePhyReadout(state = state, activePhy = uiState.activePhy)
+
         Spacer(Modifier.weight(1f))
 
         (state as? ConnectionState.Failed)?.let { failed ->
             ErrorBanner(message = failed.message)
             Spacer(Modifier.height(12.dp))
         }
+
+        PhySelector(
+            selected = uiState.preferredPhy,
+            enabled = phySelectable,
+            supported = phySupported,
+            onSelect = { viewModel.send(ConnectionAction.PhySelected(it)) },
+        )
+
+        Spacer(Modifier.height(12.dp))
 
         ConnectButton(
             state = state,
@@ -115,6 +135,99 @@ fun DeviceDetailScreen(
         Spacer(Modifier.height(24.dp))
     }
 }
+
+// region 협상 PHY 표시 + PHY 선택
+
+/** 연결됨일 때만 협상된 PHY 표시(mono, MAC 아래). activePhy null 이면 "—". */
+@Composable
+private fun ActivePhyReadout(state: ConnectionState, activePhy: BlePhy?) {
+    if (state !is ConnectionState.Connected) return
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = "PHY: ${activePhy?.displayLabel ?: "—"}",
+        color = BleColors.TextSecondary,
+        fontFamily = MonoFontFamily,
+        fontSize = 13.sp,
+    )
+}
+
+/**
+ * 연결 PHY 선택 세그먼트(1M/2M/Coded). [enabled] 일 때만(Idle/Failed + API 26+) 선택 가능,
+ * 연결 중/연결됨엔 비활성(연결 시 지정만). [supported] 가 false(API 26 미만)면 힌트 표시.
+ * 활성 선택은 primary 테두리 + 텍스트 마커(● )로 색+텍스트 병행(접근성, design-scope §7).
+ */
+@Composable
+private fun PhySelector(
+    selected: BlePhy,
+    enabled: Boolean,
+    supported: Boolean,
+    onSelect: (BlePhy) -> Unit,
+) {
+    Column {
+        Text(
+            text = "연결 PHY",
+            color = BleColors.TextSecondary,
+            fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BlePhy.entries.forEach { phy ->
+                PhyChip(
+                    label = phy.displayLabel,
+                    active = phy == selected,
+                    enabled = enabled,
+                    onClick = { onSelect(phy) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        if (!supported) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "PHY 선택은 Android 8+",
+                color = BleColors.TextMuted,
+                fontSize = 12.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PhyChip(
+    label: String,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor = if (enabled && active) BleColors.Primary else BleColors.Border
+    val textColor = when {
+        active && enabled -> BleColors.TextPrimary
+        active -> BleColors.TextSecondary // 비활성이어도 선택값은 구분(색+텍스트, 접근성)
+        enabled -> BleColors.TextSecondary
+        else -> BleColors.TextMuted
+    }
+    val bg = if (active) BleColors.BgSurface else BleColors.BgBase
+    Box(
+        modifier = modifier
+            .heightIn(min = 40.dp)
+            .background(bg, RoundedCornerShape(10.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // 색만으로 정보 전달 금지 — 활성 선택에 텍스트 마커 병행(design-scope §7).
+        Text(
+            text = if (active) "● $label" else label,
+            color = textColor,
+            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+            fontSize = 14.sp,
+        )
+    }
+}
+
+// endregion
 
 // region 헤더 + 상태 점
 

@@ -6,6 +6,9 @@ import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
+import kr.co.nucode.ble_status_checker.domain.BlePhy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +41,7 @@ class AndroidBleDeviceConnection(
     override var onFailedToConnect: ((String) -> Unit)? = null
     override var onDisconnected: (() -> Unit)? = null
     override var onRssiRead: ((Int) -> Unit)? = null
+    override var onPhyChanged: ((BlePhy) -> Unit)? = null
 
     private val scope = CoroutineScope(dispatcher + SupervisorJob())
 
@@ -75,17 +79,33 @@ class AndroidBleDeviceConnection(
     @Volatile
     private var rssiSession = 0
 
+    /** readPhy() 응답(onPhyRead) 대기용 — RSSI 와 같은 폴링 코루틴에서 직렬 처리(GATT 커맨드 슬롯 1개). */
+    @Volatile
+    private var phyDeferred: CompletableDeferred<Pair<Int, Int>>? = null
+
     @SuppressLint("MissingPermission")
-    override fun connect() {
+    override fun connect(phy: BlePhy) {
         if (closed) return
         // A5: 세션 중 권한 회수 시 connectGatt 가 SecurityException → runCatching 으로 실패 라우팅.
         val g = runCatching {
-            device.connectGatt(
-                context,
-                /* autoConnect = */ false,
-                gattCallback,
-                BluetoothDevice.TRANSPORT_LE, // 듀얼모드 transport 오판 방지
-            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                // API 26+: 선호 PHY 를 마스크로 지정(연결 시 지정만 — setPreferredPhy 변경은 스코프 밖).
+                device.connectGatt(
+                    context,
+                    /* autoConnect = */ false,
+                    gattCallback,
+                    BluetoothDevice.TRANSPORT_LE, // 듀얼모드 transport 오판 방지
+                    phyMask(phy),
+                )
+            } else {
+                // API 24~25: PHY 미지원 — 기존 4-arg. phy 무시.
+                device.connectGatt(
+                    context,
+                    /* autoConnect = */ false,
+                    gattCallback,
+                    BluetoothDevice.TRANSPORT_LE,
+                )
+            }
         }.getOrNull()
         if (g == null) {
             // connectGatt 실패(권한 회수/null 반환) → 실패 통지 + 정리(A3,A5).
@@ -135,6 +155,21 @@ class AndroidBleDeviceConnection(
         if (rssiPollingJob?.isActive == true) return
         val session = ++rssiSession // 이 폴링 세션 세대(A2)
         rssiPollingJob = scope.launch {
+            // GATT 커맨드 직렬화(HIGH fix): readRemoteRssi 전에 PHY 를 같은 코루틴에서 1회 조회 —
+            // readPhy/readRemoteRssi 가 별도 경로에서 동시에 아웃스탠딩되어 슬롯 충돌하는 것을 방지.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val g = gatt
+                if (g != null && !closed) {
+                    val phyDef = CompletableDeferred<Pair<Int, Int>>()
+                    phyDeferred = phyDef
+                    val started = runCatching { g.readPhy() }.isSuccess
+                    if (started) {
+                        val res = withTimeoutOrNull(RSSI_CALLBACK_TIMEOUT_MS) { phyDef.await() }
+                        if (res != null && rssiSession == session) dispatchPhy(res.first, res.second)
+                    }
+                    phyDeferred = null
+                }
+            }
             while (isActive && !closed && rssiSession == session) {
                 val g = gatt ?: break
                 val deferred = CompletableDeferred<Pair<Int, Int>>()
@@ -170,6 +205,8 @@ class AndroidBleDeviceConnection(
         rssiPollingJob = null
         rssiDeferred?.cancel()
         rssiDeferred = null
+        phyDeferred?.cancel()
+        phyDeferred = null
     }
 
     @SuppressLint("MissingPermission")
@@ -194,6 +231,8 @@ class AndroidBleDeviceConnection(
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
+        // readPhy() 는 BLUETOOTH_CONNECT 필요 — runCatching 으로 SecurityException 방어(A5)하므로 억제.
+        @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (closed) return // dead gatt 재진입 차단(D4)
 
@@ -221,6 +260,9 @@ class AndroidBleDeviceConnection(
                         connected = true
                         connectTimeoutJob?.cancel()
                         // discoverServices() 호출 안 함 — RSSI 만 필요(스코프).
+                        // PHY 조회(readPhy)는 여기서 하지 않는다 — 여기서 발사하면 그 응답 전에
+                        // onConnected→StartPolling→readRemoteRssi 가 먼저 나가 두 GATT 커맨드가 동시
+                        // 아웃스탠딩(슬롯 1개)이 된다. 폴링 코루틴 첫머리에서 직렬로 1회 조회한다.
                         scope.launch { onConnected?.invoke() }
                     }
                 }
@@ -238,6 +280,46 @@ class AndroidBleDeviceConnection(
             // stale/무효 세션 판정은 폴링 루프의 rssiSession 비교가 담당(A2) — 여기선 카운팅하지 않는다.
             rssiDeferred?.complete(rssi to status)
         }
+
+        override fun onPhyUpdate(g: BluetoothGatt, txPhy: Int, rxPhy: Int, status: Int) {
+            if (closed) return // dead gatt 재진입 차단(D4)
+            // 이 콜백은 API 26+ 에서만 발생하지만 lint(NewApi) 만족 위해 SDK 가드도 둔다.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) dispatchPhy(txPhy, status)
+        }
+
+        override fun onPhyRead(g: BluetoothGatt, txPhy: Int, rxPhy: Int, status: Int) {
+            if (closed) return // dead gatt 재진입 차단(D4)
+            // readPhy() 요청의 응답 — 폴링 코루틴이 직렬 대기 중이므로 deferred 로만 전달(HIGH fix).
+            // dispatchPhy(마샬링·정규화)는 폴링 루프가 결과를 받아 수행한다.
+            phyDeferred?.complete(txPhy to status)
+        }
+    }
+
+    /** LE_1M/2M/CODED → Android 연결 PHY 마스크(도메인 순수 유지 위해 매핑은 여기). */
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun phyMask(phy: BlePhy): Int = when (phy) {
+        BlePhy.LE_1M -> BluetoothDevice.PHY_LE_1M_MASK
+        BlePhy.LE_2M -> BluetoothDevice.PHY_LE_2M_MASK
+        BlePhy.LE_CODED -> BluetoothDevice.PHY_LE_CODED_MASK
+    }
+
+    /**
+     * onPhyUpdate/onPhyRead 공통 처리(바인더 스레드). status==GATT_SUCCESS 일 때 txPhy 를
+     * BlePhy 로 정규화한 뒤 **dispatcher 로 마샬링**해 통지한다(A1/D5 — 바인더 스레드 직접 람다 호출 금지).
+     *
+     * txPhy 만 사용 — 표시 대상은 단일 PHY 라벨이고 대칭 연결에선 tx/rx PHY 가 통상 동일하다.
+     * 정규화 불가(알 수 없는 값)면 통지하지 않는다.
+     */
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun dispatchPhy(txPhy: Int, status: Int) {
+        if (status != BluetoothGatt.GATT_SUCCESS) return
+        val phy = when (txPhy) {
+            BluetoothDevice.PHY_LE_1M -> BlePhy.LE_1M
+            BluetoothDevice.PHY_LE_2M -> BlePhy.LE_2M
+            BluetoothDevice.PHY_LE_CODED -> BlePhy.LE_CODED
+            else -> return
+        }
+        scope.launch { onPhyChanged?.invoke(phy) }
     }
 
     private companion object {
