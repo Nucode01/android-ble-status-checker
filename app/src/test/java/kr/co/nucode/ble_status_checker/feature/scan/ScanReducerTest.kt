@@ -12,7 +12,7 @@ import org.junit.Test
 class ScanReducerTest {
 
     private fun device(id: String, rssi: Int = -50) =
-        DiscoveredDevice(id = id, displayName = "d-$id", rssi = rssi, isConnectable = true)
+        DiscoveredDevice(id = id, displayName = "d-$id", rssi = rssi, isConnectable = true, lastSeen = 0L)
 
     private fun on(state: ScanState = ScanState()) =
         state.copy(adapterState = BluetoothAdapterState.on)

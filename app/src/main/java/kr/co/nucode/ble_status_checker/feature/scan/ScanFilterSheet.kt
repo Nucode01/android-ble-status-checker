@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kr.co.nucode.ble_status_checker.domain.DiscoveredDevice
 import kr.co.nucode.ble_status_checker.domain.ScanFilter
 import kr.co.nucode.ble_status_checker.ui.theme.BleColors
 import kr.co.nucode.ble_status_checker.ui.theme.MonoFontFamily
@@ -115,18 +116,45 @@ fun ScanFilterSheet(
                 Switch(
                     checked = filter.connectableOnly,
                     onCheckedChange = { onFilterChange(filter.copy(connectableOnly = it)) },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = BleColors.BgBase,
-                        checkedTrackColor = BleColors.Primary,
-                        uncheckedThumbColor = BleColors.TextMuted,
-                        uncheckedTrackColor = BleColors.BgSurface,
-                        uncheckedBorderColor = BleColors.Border,
-                    ),
+                    colors = switchColors(),
+                )
+            }
+
+            // 비활성(stale) 기기 표시(iOS ScanFilter.showInactiveDevices 정합).
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("비활성 기기 표시", color = BleColors.TextSecondary, fontSize = 14.sp)
+                    Switch(
+                        checked = filter.showInactiveDevices,
+                        onCheckedChange = { onFilterChange(filter.copy(showInactiveDevices = it)) },
+                        colors = switchColors(),
+                    )
+                }
+                Text(
+                    text = "끔(기본): 최근 " +
+                        "${DiscoveredDevice.STALE_THRESHOLD_MILLIS / 1000}초간 안 보인 기기를 숨김. " +
+                        "켬: 목록에 남기고 디밍. BLE 는 '사라짐' 신호가 없어 best-effort 추정임.",
+                    color = BleColors.TextMuted,
+                    fontSize = 12.sp,
                 )
             }
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun switchColors() = SwitchDefaults.colors(
+    checkedThumbColor = BleColors.BgBase,
+    checkedTrackColor = BleColors.Primary,
+    uncheckedThumbColor = BleColors.TextMuted,
+    uncheckedTrackColor = BleColors.BgSurface,
+    uncheckedBorderColor = BleColors.Border,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

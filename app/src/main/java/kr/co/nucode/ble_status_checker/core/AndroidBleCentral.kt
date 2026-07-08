@@ -87,11 +87,14 @@ class AndroidBleCentral(
 
             val connectable =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) result.isConnectable else true
+            // 바인더-스레드 콜백(런타임)이라 System.currentTimeMillis() 허용 — 실제 수신 시각을
+            // 마샬링 전에 캡처해야 staleness 가 dispatcher 지연에 오염되지 않는다.
             val discovered = DiscoveredDevice(
                 id = device.address,
                 displayName = result.scanRecord?.deviceName, // device.name 재조회 안 함(D8)
                 rssi = rssi,
                 isConnectable = connectable,
+                lastSeen = System.currentTimeMillis(),
             )
             scope.launch { onDeviceDiscovered?.invoke(discovered) }
         }

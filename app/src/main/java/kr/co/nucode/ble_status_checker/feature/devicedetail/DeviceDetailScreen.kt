@@ -108,13 +108,14 @@ fun DeviceDetailScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            // iOS 본문 VStack(spacing: 16): RSSI → 신호 바 → 식별자.
             RssiReadout(state = state)
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
 
             SignalBar(state = state)
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
 
             Text(
                 text = mac,
@@ -278,6 +279,8 @@ private fun DetailHeader(
                 fontWeight = FontWeight.Medium,
                 fontSize = 20.sp,
             )
+            // iOS statusRow: 8px 점 + statusLabel. (iOS 는 상단 배치·기기명 navigationTitle,
+            // Android 는 커스텀 헤더라 기기명 아래 한 줄로 둔다.)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -287,8 +290,9 @@ private fun DetailHeader(
                 Text(
                     text = status.label,
                     color = BleColors.TextSecondary,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 6.dp),
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
         }
@@ -297,13 +301,16 @@ private fun DetailHeader(
 
 private data class StatusDescriptor(val color: Color, val label: String)
 
-/** 상태 점 색 + 텍스트(색만으로 정보 전달 금지 — design-scope §7). */
+/**
+ * 상태 점 색 + 라벨(색만으로 정보 전달 금지 — design-scope §7). 라벨/색은 iOS statusLabel/statusColor 그대로:
+ * Connected=Ok, Connecting/Disconnecting=Warn, Failed=Error, Idle=Muted.
+ */
 private fun ConnectionState.statusDescriptor(): StatusDescriptor = when (this) {
-    is ConnectionState.Connected -> StatusDescriptor(BleColors.StatusOk, "connected")
-    is ConnectionState.Connecting -> StatusDescriptor(BleColors.StatusWarn, "connecting")
-    ConnectionState.Disconnecting -> StatusDescriptor(BleColors.StatusWarn, "disconnecting")
-    is ConnectionState.Failed -> StatusDescriptor(BleColors.StatusError, "disconnected")
-    ConnectionState.Idle -> StatusDescriptor(BleColors.TextMuted, "disconnected")
+    is ConnectionState.Connected -> StatusDescriptor(BleColors.StatusOk, "Connected")
+    is ConnectionState.Connecting -> StatusDescriptor(BleColors.StatusWarn, "Connecting")
+    ConnectionState.Disconnecting -> StatusDescriptor(BleColors.StatusWarn, "Disconnecting")
+    is ConnectionState.Failed -> StatusDescriptor(BleColors.StatusError, "Failed")
+    ConnectionState.Idle -> StatusDescriptor(BleColors.TextMuted, "Idle")
 }
 
 // endregion

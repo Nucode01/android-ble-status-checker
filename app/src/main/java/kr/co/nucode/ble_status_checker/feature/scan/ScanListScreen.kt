@@ -1,5 +1,6 @@
 package kr.co.nucode.ble_status_checker.feature.scan
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,26 +17,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,7 +50,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.delay
 import kr.co.nucode.ble_status_checker.domain.BluetoothAdapterState
 import kr.co.nucode.ble_status_checker.domain.DiscoveredDevice
 import kr.co.nucode.ble_status_checker.ui.theme.BleColors
@@ -51,8 +58,12 @@ import kr.co.nucode.ble_status_checker.ui.theme.MonoFontFamily
 import kr.co.nucode.ble_status_checker.ui.theme.rssiColor
 
 /**
- * 스캔(Devices) 화면(design-scope §4.1). 헤더 + 스캐닝 인디케이터 + 검색/필터 + 어댑터 배너 +
- * 기기 카드 리스트. 화면 STOP/START 를 [Lifecycle] 로 관찰해 포그라운드 전용 스캔을 배선한다(D4).
+ * 스캔(Devices) 화면. iOS ScanListView 정합: 순서는 배너 → 헤더 → 리스트. 인라인 검색 필드는 없고
+ * 이름 검색은 필터 시트로 이관, 필터 접근은 헤더의 아이콘 버튼(iOS 툴바 아이콘 대응)이다.
+ * 화면 STOP/START 를 [Lifecycle] 로 관찰해 포그라운드 전용 스캔을 배선한다(D4).
+ *
+ * staleness([DiscoveredDevice.isStale])는 경과 시간 함수라 상태 변화만으로는 갱신되지 않는다 —
+ * iOS TimelineView(.periodic, by:1) 대응으로 1초 틱([produceState])을 돌려 filteredDevices/디밍을 재평가한다.
  *
  * @param viewModel 생성자 주입 VM(팩토리 배선은 app wave).
  * @param onDeviceClick 카드 탭 → nav(배선은 app wave). MAC(id) 전달.
@@ -67,7 +78,6 @@ fun ScanListScreen(
     onRequestPermissions: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val filteredDevices by viewModel.filteredDevices.collectAsStateWithLifecycle()
 
     // 포그라운드 전용: ON_START → 스캔 재개, ON_STOP → 중지(D4).
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -84,31 +94,31 @@ fun ScanListScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // iOS TimelineView(.periodic by:1) 대응 — 1초마다 now 갱신해 stale 필터/디밍을 재평가.
+    // produceState 의 코루틴은 컴포지션 이탈 시 취소되어 누수 없음.
+    val now by produceState(initialValue = System.currentTimeMillis()) {
+        while (true) {
+            value = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    // 상태(devices/filter) 변화와 now(1초 틱) 양쪽에 반응해 재계산.
+    val filteredDevices = remember(state.devices, state.filter, now) {
+        viewModel.filteredDevices(now)
+    }
+
     var showFilterSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(BleColors.BgBase)
-            // 상단 고정 영역(헤더/검색/필터/배너): 상태바 inset 만큼만 아래로. statusBars insets 는
-            // top 만 있어 하단(LazyColumn 바닥)은 그대로 화면 끝(내비바 뒤)까지 유지된다(정석 edge-to-edge).
+            // 상단 고정 영역(배너/헤더): 상태바 inset 만큼만 아래로. statusBars insets 는 top 만 있어
+            // 하단(LazyColumn 바닥)은 그대로 화면 끝(내비바 뒤)까지 유지된다(정석 edge-to-edge).
             .statusBarsPadding()
             .padding(horizontal = 16.dp),
     ) {
-        ScanHeader(
-            isScanning = state.isScanning,
-            userScanEnabled = state.userScanEnabled,
-            onToggleScan = { viewModel.send(ScanAction.ScanToggled) },
-        )
-
-        Spacer(Modifier.size(12.dp))
-
-        SearchRow(
-            query = state.filter.nameContains,
-            onQueryChange = { viewModel.send(ScanAction.FilterChanged(state.filter.copy(nameContains = it))) },
-            onFilterClick = { showFilterSheet = true },
-        )
-
+        // iOS 순서: 배너 → 헤더 → 리스트. 어댑터 off/미승인 등에서만 노출.
         if (state.adapterState != BluetoothAdapterState.on) {
             Spacer(Modifier.size(12.dp))
             AdapterStatusBanner(
@@ -116,6 +126,12 @@ fun ScanListScreen(
                 onRequestPermissions = onRequestPermissions,
             )
         }
+
+        ScanHeader(
+            userScanEnabled = state.userScanEnabled,
+            onToggleScan = { viewModel.send(ScanAction.ScanToggled) },
+            onFilterClick = { showFilterSheet = true },
+        )
 
         state.error?.let { message ->
             Spacer(Modifier.size(8.dp))
@@ -129,18 +145,33 @@ fun ScanListScreen(
 
         Spacer(Modifier.size(12.dp))
 
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            // 스크롤 리스트: 하단 내비바 inset 을 콘텐츠 패딩으로(+ 기존 24.dp 여백 병합) — 리스트는
-            // 내비바 뒤로 스크롤되되 마지막 아이템이 바 위로 올라온다. 리스트에 navigationBarsPadding 을
-            // 주면 내비바 위에서 잘려 콘텐츠가 바 뒤로 못 흐르므로 금지(정석 edge-to-edge).
-            contentPadding = PaddingValues(
-                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
-            ),
-        ) {
-            items(filteredDevices, key = { it.id }) { device ->
-                DeviceCard(device = device, onClick = { onDeviceClick(device.id) })
+        if (filteredDevices.isEmpty()) {
+            // iOS emptyState: 실제 스캔 중이면 "Searching…", 아니면 "No devices found".
+            EmptyState(
+                isScanning = state.isScanning,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                // 스크롤 리스트: 하단 내비바 inset 을 콘텐츠 패딩으로(+ 기존 24.dp 여백 병합) — 리스트는
+                // 내비바 뒤로 스크롤되되 마지막 아이템이 바 위로 올라온다(정석 edge-to-edge).
+                contentPadding = PaddingValues(
+                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
+                ),
+            ) {
+                items(filteredDevices, key = { it.id }) { device ->
+                    DeviceCard(
+                        device = device,
+                        isStale = device.isStale(now),
+                        onClick = { onDeviceClick(device.id) },
+                    )
+                }
             }
         }
     }
@@ -156,9 +187,9 @@ fun ScanListScreen(
 
 @Composable
 private fun ScanHeader(
-    isScanning: Boolean,
     userScanEnabled: Boolean,
     onToggleScan: () -> Unit,
+    onFilterClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -173,109 +204,144 @@ private fun ScanHeader(
             fontWeight = FontWeight.Medium,
             fontSize = 24.sp,
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // 인디케이터는 실제 스캔 여부(isScanning) 기준 — 의도(userScanEnabled)와 구분.
-            if (isScanning) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(BleColors.Primary, CircleShape),
-                )
-                Text(
-                    text = "scanning",
-                    color = BleColors.TextSecondary,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(start = 6.dp, end = 12.dp),
-                )
-            }
-            // 버튼 라벨은 의도(userScanEnabled) 기준 — 어댑터 off 여도 켠 상태면 "Stop".
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            // iOS 툴바의 필터 아이콘 대응 — 헤더에 얹는다(TopAppBar 신설 대신).
+            FilterIconButton(onClick = onFilterClick)
+            // 별도 "scanning" 점 인디케이터 없음 — 캡슐 버튼이 상태를 겸한다(iOS 정합).
             ScanToggleButton(userScanEnabled = userScanEnabled, onClick = onToggleScan)
         }
     }
 }
 
 /**
- * Start/Stop 토글 버튼(design-scope §5 Primary = primary 배경 + 어두운 텍스트, 화면당 하나).
- * 라벨은 사용자 의도(userScanEnabled)를 따른다: 켜짐 "Stop" / 꺼짐 "Start".
- * 색(primary 배경)만이 아니라 텍스트 라벨로도 상태를 병행 전달한다(접근성 §7).
+ * iOS scanToggleButton 정합 캡슐 버튼. 라벨/스타일은 사용자 의도(userScanEnabled)를 따른다 —
+ * iOS 의 state.isScanning 은 "명시 의도" 플래그로, Android 에서는 userScanEnabled 가 그 대응이다
+ * (isScanning 은 어댑터/포그라운드로 게이트된 실제 스캔 여부라 버튼 토글의 소스로는 부적합).
+ *  - 켜짐: primary 배경 + bgBase 텍스트, "Stop" + stop(사각) 글리프, 테두리 없음.
+ *  - 꺼짐: bgBase 배경 + primary 테두리/텍스트, "Scan" + play(삼각) 글리프.
  */
 @Composable
 private fun ScanToggleButton(
     userScanEnabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Box(
+    val fg = if (userScanEnabled) BleColors.BgBase else BleColors.Primary
+    val bg = if (userScanEnabled) BleColors.Primary else BleColors.BgBase
+    Row(
         modifier = Modifier
-            .heightIn(min = 44.dp) // 탭 타겟 최소 44px(design-scope 레이아웃)
-            .background(BleColors.Primary, RoundedCornerShape(8.dp))
+            .heightIn(min = 40.dp) // 탭 타겟
+            .clip(CircleShape) // 캡슐(RoundedCornerShape 50%)
+            .background(bg, CircleShape)
+            .then(
+                if (userScanEnabled) Modifier
+                else Modifier.border(1.dp, BleColors.Primary, CircleShape),
+            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp),
-        contentAlignment = Alignment.Center,
+            .semantics {
+                contentDescription =
+                    if (userScanEnabled) "Scanning, tap to stop" else "Stopped, tap to scan"
+            }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
+        ScanGlyph(isStop = userScanEnabled, color = fg)
         Text(
-            text = if (userScanEnabled) "Stop" else "Start",
-            color = BleColors.BgBase, // primary 위 어두운 텍스트(§5)
-            fontWeight = FontWeight.Medium,
-            fontSize = 14.sp,
+            text = if (userScanEnabled) "Stop" else "Scan",
+            color = fg,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** play(오른쪽 삼각)/stop(사각) 글리프 — material-icons 의존 회피(Canvas 직접 그림). */
 @Composable
-private fun SearchRow(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onFilterClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+private fun ScanGlyph(isStop: Boolean, color: Color) {
+    Canvas(modifier = Modifier.size(9.dp)) {
+        if (isStop) {
+            drawRect(color = color)
+        } else {
+            val triangle = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(size.width, size.height / 2f)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(triangle, color)
+        }
+    }
+}
+
+/** iOS "line.3.horizontal.decrease" 대응 — 폭이 줄어드는 3선 필터 글리프(Canvas 직접 그림). */
+@Composable
+private fun FilterIconButton(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "Filter devices" },
+        contentAlignment = Alignment.Center,
     ) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = { Text("filter by name or UUID", color = BleColors.TextMuted) },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = BleColors.BgSurface,
-                unfocusedContainerColor = BleColors.BgSurface,
-                focusedIndicatorColor = BleColors.Primary,
-                unfocusedIndicatorColor = BleColors.Border,
-                focusedTextColor = BleColors.TextPrimary,
-                unfocusedTextColor = BleColors.TextPrimary,
-                cursorColor = BleColors.Primary,
-            ),
-        )
-        Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onFilterClick) {
-            Text("필터", color = BleColors.Primary, fontWeight = FontWeight.Medium)
+        Canvas(modifier = Modifier.size(18.dp)) {
+            val lineH = size.height / 8f
+            val step = size.height / 3f
+            listOf(1f, 0.66f, 0.33f).forEachIndexed { i, ratio ->
+                val w = size.width * ratio
+                drawRoundRect(
+                    color = BleColors.Primary,
+                    topLeft = Offset((size.width - w) / 2f, i * step + lineH),
+                    size = Size(w, lineH),
+                    cornerRadius = CornerRadius(lineH / 2f),
+                )
+            }
         }
     }
 }
 
 @Composable
+private fun EmptyState(isScanning: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Text(
+            text = if (isScanning) "Searching for devices…" else "No devices found",
+            color = BleColors.TextMuted,
+            fontSize = 14.sp,
+        )
+    }
+}
+
+/**
+ * 단일 발견 기기 카드(iOS DeviceRow 정합). 이름/식별자 좌측, RSSI 우측.
+ * [isStale] 이면 opacity 0.5 + 이름/RSSI 색을 textMuted 로 디밍한다 — 단, 카드는 여전히 탭 가능
+ * (stale 판정은 오탐 가능성이 있고 기저 기기 참조는 유효, iOS DeviceRow 주석).
+ */
+@Composable
 private fun DeviceCard(
     device: DiscoveredDevice,
+    isStale: Boolean,
     onClick: () -> Unit,
 ) {
+    val nameColor = if (isStale) BleColors.TextMuted else BleColors.TextPrimary
+    val rssiTextColor = if (isStale) BleColors.TextMuted else rssiColor(device.rssi)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
+            .alpha(if (isStale) 0.5f else 1f)
             .background(BleColors.BgSurface, RoundedCornerShape(12.dp))
             .border(1.dp, BleColors.Border, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DeviceIcon()
-        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = device.displayName ?: "(unnamed)",
-                color = BleColors.TextPrimary,
+                color = nameColor,
                 fontWeight = FontWeight.Medium,
                 fontSize = 15.sp,
             )
@@ -289,28 +355,10 @@ private fun DeviceCard(
         Spacer(Modifier.width(12.dp))
         Text(
             text = "${device.rssi} dBm",
-            color = rssiColor(device.rssi),
+            color = rssiTextColor,
             fontFamily = MonoFontFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 14.sp,
-        )
-    }
-}
-
-/** 벡터 아이콘 의존(material-icons) 회피 — 단순 색 인디케이터로 대체. */
-@Composable
-private fun DeviceIcon(color: Color = BleColors.Primary) {
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .background(BleColors.BgBase, RoundedCornerShape(10.dp))
-            .border(1.dp, BleColors.Border, RoundedCornerShape(10.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(12.dp)
-                .background(color, CircleShape),
         )
     }
 }

@@ -1,13 +1,9 @@
 package kr.co.nucode.ble_status_checker.feature.scan
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kr.co.nucode.ble_status_checker.core.BleCentral
 import kr.co.nucode.ble_status_checker.domain.DiscoveredDevice
 import kr.co.nucode.ble_status_checker.domain.applyScanFilter
@@ -17,7 +13,9 @@ import kr.co.nucode.ble_status_checker.domain.applyScanFilter
  * (viewModel() 팩토리 배선은 app wave.)
  *
  * - [send] 가 순수 [reduceScan] 로 상태를 갱신하고 [scanEffect] 를 실제 Core 호출로 실행한다.
- * - [filteredDevices] 는 상태 필드가 아니라 [applyScanFilter] 파생 노출(D2).
+ * - [filteredDevices] 는 상태 필드가 아니라 [applyScanFilter] 파생(D2). staleness 는 시간 함수라
+ *   상태만으로는 갱신되지 않으므로 `nowMillis` 를 인자로 받고, 호출부(Composable)가 주기적으로
+ *   재평가한다(iOS ScanViewModel.filteredDevices(now:) 이식).
  * - [onCleared] 에서 stopScan + 콜백 null(D4). central.dispose() 는 하지 않는다 — 공유 소유물(B1).
  */
 class ScanViewModel(
@@ -27,14 +25,12 @@ class ScanViewModel(
     private val _state = MutableStateFlow(ScanState(adapterState = central.currentAdapterState()))
     val state: StateFlow<ScanState> = _state.asStateFlow()
 
-    /** state.devices 에 현재 filter 를 적용한 파생 스트림(D2). */
-    val filteredDevices: StateFlow<List<DiscoveredDevice>> = _state
-        .map { applyScanFilter(it.devices, it.filter) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyList(),
-        )
+    /**
+     * state.devices 에 현재 filter + staleness 를 적용한 파생 목록(D2).
+     * [nowMillis] 기준으로 stale 을 재평가한다 — 시간이 흐르면 결과가 바뀌므로 호출부가 틱으로 갱신.
+     */
+    fun filteredDevices(nowMillis: Long): List<DiscoveredDevice> =
+        applyScanFilter(_state.value.devices, _state.value.filter, nowMillis)
 
     init {
         // 바인더-스레드 콜백은 Core 가 dispatcher 로 마샬링한 뒤 여기로 온다(D5) → send 로 리듀서 배선.
