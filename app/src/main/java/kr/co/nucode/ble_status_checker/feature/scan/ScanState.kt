@@ -1,0 +1,23 @@
+package kr.co.nucode.ble_status_checker.feature.scan
+
+import kr.co.nucode.ble_status_checker.domain.BluetoothAdapterState
+import kr.co.nucode.ble_status_checker.domain.DiscoveredDevice
+import kr.co.nucode.ble_status_checker.domain.ScanFilter
+
+/**
+ * 스캔 화면 MVI 상태(D3). 순수 [reduceScan] 로만 갱신된다.
+ *
+ * - [devices] 는 발견 원본 목록. **filteredDevices 는 상태 필드가 아니다** — ViewModel 이
+ *   [applyScanFilter] 로 파생 노출한다(D2).
+ * - [isForeground] 는 화면 포그라운드 여부. 스캔은 `isForeground && adapterState == on` 일 때만
+ *   유지된다("포그라운드 전용", D4). ViewAppeared/ViewStopped 로만 바뀐다.
+ * - [isScanning] 은 실제 스캔 중 여부. off/미승인에서는 절대 true 로 전이하지 않는다(D3 게이트).
+ */
+data class ScanState(
+    val devices: List<DiscoveredDevice> = emptyList(),
+    val filter: ScanFilter = ScanFilter(),
+    val adapterState: BluetoothAdapterState = BluetoothAdapterState.off,
+    val isForeground: Boolean = false,
+    val isScanning: Boolean = false,
+    val error: String? = null,
+)

@@ -1,0 +1,294 @@
+package kr.co.nucode.ble_status_checker.feature.devicedetail
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kr.co.nucode.ble_status_checker.domain.ConnectionState
+import kr.co.nucode.ble_status_checker.ui.theme.BleColors
+import kr.co.nucode.ble_status_checker.ui.theme.MonoFontFamily
+import kr.co.nucode.ble_status_checker.ui.theme.rssiColor
+
+/**
+ * 기기 상세 화면(design-scope "기기 상세"). 연결 상태 점 + 큰 RSSI 숫자 + 신호 바 + MAC +
+ * Connect/Disconnect 버튼 + 에러 배너. 색 + 텍스트 병행(접근성, design-scope §7).
+ *
+ * 화면 STOP/START 를 [Lifecycle] 로 관찰해 연결은 유지한 채 폴링만 일시정지/재개한다(D4).
+ *
+ * @param viewModel 생성자 주입 VM(팩토리 배선은 app wave).
+ * @param deviceName 스캔 캐시의 이름(D8). null 이면 "(unnamed)".
+ * @param mac 식별자(MAC).
+ * @param onBack 뒤로가기(nav 배선은 app wave).
+ */
+@Composable
+fun DeviceDetailScreen(
+    viewModel: DeviceDetailViewModel,
+    deviceName: String?,
+    mac: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    // 포그라운드 전용 폴링(D4): ON_STOP → 폴링 일시정지(연결 유지), ON_START → 재개.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    // viewModel 도 key 로 — VM 교체(stale 인스턴스) 시 observer 재바인딩해 옛 VM 으로 action 전송 방지(C1).
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> viewModel.send(ConnectionAction.AppStopped)
+                Lifecycle.Event.ON_START -> viewModel.send(ConnectionAction.AppStarted)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(BleColors.BgBase)
+            .padding(horizontal = 16.dp),
+    ) {
+        DetailHeader(
+            deviceName = deviceName,
+            state = state,
+            onBack = onBack,
+        )
+
+        Spacer(Modifier.height(32.dp))
+
+        RssiReadout(state = state)
+
+        Spacer(Modifier.height(20.dp))
+
+        SignalBar(state = state)
+
+        Spacer(Modifier.height(24.dp))
+
+        Text(
+            text = mac,
+            color = BleColors.TextMuted,
+            fontFamily = MonoFontFamily,
+            fontSize = 13.sp,
+        )
+
+        Spacer(Modifier.weight(1f))
+
+        (state as? ConnectionState.Failed)?.let { failed ->
+            ErrorBanner(message = failed.message)
+            Spacer(Modifier.height(12.dp))
+        }
+
+        ConnectButton(
+            state = state,
+            onSend = viewModel::send,
+        )
+
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+// region 헤더 + 상태 점
+
+@Composable
+private fun DetailHeader(
+    deviceName: String?,
+    state: ConnectionState,
+    onBack: () -> Unit,
+) {
+    val status = state.statusDescriptor()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "←",
+            color = BleColors.TextPrimary,
+            fontSize = 22.sp,
+            modifier = Modifier
+                .size(44.dp)
+                .clickable(onClick = onBack)
+                .padding(vertical = 8.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = deviceName ?: "(unnamed)",
+                color = BleColors.TextPrimary,
+                fontWeight = FontWeight.Medium,
+                fontSize = 20.sp,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(status.color, CircleShape),
+                )
+                Text(
+                    text = status.label,
+                    color = BleColors.TextSecondary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+private data class StatusDescriptor(val color: Color, val label: String)
+
+/** 상태 점 색 + 텍스트(색만으로 정보 전달 금지 — design-scope §7). */
+private fun ConnectionState.statusDescriptor(): StatusDescriptor = when (this) {
+    is ConnectionState.Connected -> StatusDescriptor(BleColors.StatusOk, "connected")
+    is ConnectionState.Connecting -> StatusDescriptor(BleColors.StatusWarn, "connecting")
+    ConnectionState.Disconnecting -> StatusDescriptor(BleColors.StatusWarn, "disconnecting")
+    is ConnectionState.Failed -> StatusDescriptor(BleColors.StatusError, "disconnected")
+    ConnectionState.Idle -> StatusDescriptor(BleColors.TextMuted, "disconnected")
+}
+
+// endregion
+
+// region 큰 RSSI 숫자
+
+@Composable
+private fun RssiReadout(state: ConnectionState) {
+    val rssi = (state as? ConnectionState.Connected)?.rssi
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(
+            text = rssi?.toString() ?: "—",
+            color = rssi?.let { rssiColor(it) } ?: BleColors.TextMuted,
+            fontFamily = MonoFontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 48.sp,
+        )
+        if (rssi != null) {
+            Text(
+                text = " dBm",
+                color = BleColors.TextSecondary,
+                fontFamily = MonoFontFamily,
+                fontSize = 18.sp,
+                modifier = Modifier.padding(bottom = 8.dp, start = 4.dp),
+            )
+        }
+    }
+}
+
+// endregion
+
+// region 신호 강도 바(5단계)
+
+@Composable
+private fun SignalBar(state: ConnectionState) {
+    val rssi = (state as? ConnectionState.Connected)?.rssi
+    val filled = rssi?.let { rssiBars(it) } ?: 0
+    val activeColor = rssi?.let { rssiColor(it) } ?: BleColors.Border
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        for (i in 1..SIGNAL_BAR_COUNT) {
+            Box(
+                modifier = Modifier
+                    .width(10.dp)
+                    .height((10 + i * 6).dp)
+                    .background(
+                        color = if (i <= filled) activeColor else BleColors.Border,
+                        shape = RoundedCornerShape(2.dp),
+                    ),
+            )
+        }
+    }
+}
+
+// endregion
+
+// region 에러 배너 + Connect 버튼
+
+@Composable
+private fun ErrorBanner(message: String) {
+    Text(
+        text = message,
+        color = BleColors.StatusError,
+        fontSize = 13.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(BleColors.BgSurface, RoundedCornerShape(10.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    )
+}
+
+/** 화면당 primary 버튼 하나(design-scope §5): 상태에 따라 라벨/동작/활성 전환. */
+@Composable
+private fun ConnectButton(
+    state: ConnectionState,
+    onSend: (ConnectionAction) -> Unit,
+) {
+    val spec = when (state) {
+        ConnectionState.Idle -> ButtonSpec("Connect", enabled = true) { onSend(ConnectionAction.ConnectTapped) }
+        is ConnectionState.Failed -> ButtonSpec("Connect", enabled = true) { onSend(ConnectionAction.RetryTapped) }
+        is ConnectionState.Connecting -> ButtonSpec("Connecting…", enabled = false) {}
+        is ConnectionState.Connected -> ButtonSpec("Disconnect", enabled = true) { onSend(ConnectionAction.DisconnectTapped) }
+        ConnectionState.Disconnecting -> ButtonSpec("Disconnecting…", enabled = false) {}
+    }
+    val bg = if (spec.enabled) BleColors.Primary else BleColors.Border
+    val fg = if (spec.enabled) BleColors.BgBase else BleColors.TextMuted // primary=어두운 텍스트
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .background(bg, RoundedCornerShape(10.dp))
+            .clickable(enabled = spec.enabled, onClick = spec.onClick)
+            .padding(vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = spec.label, color = fg, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+    }
+}
+
+private data class ButtonSpec(val label: String, val enabled: Boolean, val onClick: () -> Unit)
+
+// endregion
+
+/**
+ * RSSI → 신호 바 채움 단계(1..5). design-scope 임계값(-60/-80)을 5단계로 세분:
+ *  -50↑=5, -60↑=4, -70↑=3, -80↑=2, 그 이하=1. (실기기 튜닝 대상 — plan 미검증 가정.)
+ */
+private fun rssiBars(rssi: Int): Int = when {
+    rssi >= -50 -> 5
+    rssi >= -60 -> 4
+    rssi >= -70 -> 3
+    rssi >= -80 -> 2
+    else -> 1
+}
+
+private const val SIGNAL_BAR_COUNT = 5

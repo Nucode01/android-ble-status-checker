@@ -1,0 +1,19 @@
+*.iml
+.gradle
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# 릴리스 서명 키 (커밋 금지)
+*.jks
+*.keystore
+
+# 문서·에이전트 지침 (로컬 전용)
+/docs/
+/CLAUDE.md
+/.cidd/
