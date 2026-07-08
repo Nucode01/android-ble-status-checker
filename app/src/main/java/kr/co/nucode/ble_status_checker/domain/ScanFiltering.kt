@@ -3,8 +3,8 @@ package kr.co.nucode.ble_status_checker.domain
 /**
  * 발견 기기 목록에 필터를 적용한다(D2). ViewModel/Composable 이 filteredDevices 파생에 사용.
  *
- * - nameContains: 대소문자 무시 부분일치. 빈 문자열이면 전체 통과.
- *   displayName 이 null 이고 nameContains 가 비어있지 않으면 이름 필터에서 제외.
+ * - nameContains: 이름(displayName) 또는 MAC(id) 부분일치(대소문자 무시). 빈 문자열이면 전체 통과.
+ *   displayName 이 null 이어도 id(MAC) 로 매칭될 수 있다(design-scope "filter by name or UUID").
  * - minRssi: null 이면 통과, 아니면 rssi >= minRssi.
  * - connectableOnly: true 면 isConnectable == true 만 통과.
  * - showInactiveDevices: false(기본)면 [DiscoveredDevice.isStale] 기기를 숨긴다. true 면 통과(디밍은 UI 담당).
@@ -16,8 +16,10 @@ fun applyScanFilter(
     filter: ScanFilter,
     nowMillis: Long,
 ): List<DiscoveredDevice> = devices.filter { device ->
+    // 이름 또는 MAC(id) 부분일치(대소문자 무시). 이름이 null 이어도 id 로 통과 가능.
     val nameMatches = filter.nameContains.isEmpty() ||
-        device.displayName?.contains(filter.nameContains, ignoreCase = true) == true
+        device.displayName?.contains(filter.nameContains, ignoreCase = true) == true ||
+        device.id.contains(filter.nameContains, ignoreCase = true)
     val rssiMatches = filter.minRssi == null || device.rssi >= filter.minRssi
     val connectableMatches = !filter.connectableOnly || device.isConnectable
     val activeMatches = filter.showInactiveDevices || !device.isStale(nowMillis)

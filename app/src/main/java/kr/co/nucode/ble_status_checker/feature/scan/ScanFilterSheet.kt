@@ -7,13 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,8 +28,9 @@ import kr.co.nucode.ble_status_checker.ui.theme.MonoFontFamily
 private const val MIN_RSSI_FLOOR = -100
 
 /**
- * 스캔 필터 시트(D2 필터 컨트롤). nameContains / minRssi / connectableOnly 를 편집해
- * [onFilterChange] 로 통지한다. design-scope 컨트롤 스타일(테두리, 활성 primary).
+ * 스캔 필터 시트(D2 필터 컨트롤). minRssi / connectableOnly / showInactiveDevices 를 편집해
+ * [onFilterChange] 로 통지한다. 이름/MAC 검색은 헤더 하단 인라인 텍스트필드로 이관.
+ * design-scope 컨트롤 스타일(테두리, 활성 primary).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,16 +62,7 @@ fun ScanFilterSheet(
                 fontSize = 18.sp,
             )
 
-            // 이름 포함
-            OutlinedTextField(
-                value = filter.nameContains,
-                onValueChange = { onFilterChange(filter.copy(nameContains = it)) },
-                label = { Text("이름 포함", color = BleColors.TextSecondary) },
-                placeholder = { Text("filter by name", color = BleColors.TextMuted) },
-                singleLine = true,
-                colors = fieldColors(),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // 이름/MAC 검색은 헤더 하단 인라인 텍스트필드로 이관(중복 방지). 시트엔 RSSI/연결가능/비활성만.
 
             // 최소 RSSI
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -154,16 +144,4 @@ private fun switchColors() = SwitchDefaults.colors(
     uncheckedThumbColor = BleColors.TextMuted,
     uncheckedTrackColor = BleColors.BgSurface,
     uncheckedBorderColor = BleColors.Border,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun fieldColors() = TextFieldDefaults.colors(
-    focusedContainerColor = BleColors.BgBase,
-    unfocusedContainerColor = BleColors.BgBase,
-    focusedIndicatorColor = BleColors.Primary,
-    unfocusedIndicatorColor = BleColors.Border,
-    focusedTextColor = BleColors.TextPrimary,
-    unfocusedTextColor = BleColors.TextPrimary,
-    cursorColor = BleColors.Primary,
 )

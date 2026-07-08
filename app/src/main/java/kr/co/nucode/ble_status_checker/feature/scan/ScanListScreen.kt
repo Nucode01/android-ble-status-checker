@@ -24,7 +24,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +44,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,8 +62,9 @@ import kr.co.nucode.ble_status_checker.ui.theme.MonoFontFamily
 import kr.co.nucode.ble_status_checker.ui.theme.rssiColor
 
 /**
- * 스캔(Devices) 화면. iOS ScanListView 정합: 순서는 배너 → 헤더 → 리스트. 인라인 검색 필드는 없고
- * 이름 검색은 필터 시트로 이관, 필터 접근은 헤더의 아이콘 버튼(iOS 툴바 아이콘 대응)이다.
+ * 스캔(Devices) 화면. 순서는 배너 → 헤더 → 검색 → 리스트. 헤더 하단에 이름+MAC 검색 텍스트필드를
+ * 둔다(Android 고유 — design-scope "filter by name or UUID"; iOS 는 필터 시트로만, 여기선 인라인).
+ * RSSI/연결가능/비활성 표시 필터는 헤더의 아이콘 버튼(iOS 툴바 아이콘 대응)이 여는 시트에서 조정한다.
  * 화면 STOP/START 를 [Lifecycle] 로 관찰해 포그라운드 전용 스캔을 배선한다(D4).
  *
  * staleness([DiscoveredDevice.isStale])는 경과 시간 함수라 상태 변화만으로는 갱신되지 않는다 —
@@ -131,6 +136,14 @@ fun ScanListScreen(
             userScanEnabled = state.userScanEnabled,
             onToggleScan = { viewModel.send(ScanAction.ScanToggled) },
             onFilterClick = { showFilterSheet = true },
+        )
+
+        // 헤더 하단 인라인 검색(이름 또는 MAC). 필터의 nameContains 를 그대로 편집(FilterChanged 액션).
+        ScanSearchField(
+            value = state.filter.nameContains,
+            onValueChange = {
+                viewModel.send(ScanAction.FilterChanged(state.filter.copy(nameContains = it)))
+            },
         )
 
         state.error?.let { message ->
@@ -215,6 +228,70 @@ private fun ScanHeader(
         }
     }
 }
+
+/**
+ * 헤더 하단 검색 필드(design-scope "🔍 filter by name or UUID"). 이름 또는 MAC 부분일치를
+ * [applyScanFilter] 가 처리하며, 여기선 filter.nameContains 문자열만 편집한다.
+ * BgSurface 표면 + Border 테두리로 BgBase 배경 위에서 구분되게 한다(카드와 동일 표면 계열).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScanSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = {
+            Text("filter by name or UUID", color = BleColors.TextMuted, fontSize = 14.sp)
+        },
+        leadingIcon = { SearchGlyph() },
+        singleLine = true,
+        shape = RoundedCornerShape(10.dp),
+        colors = searchFieldColors(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp)
+            .semantics { contentDescription = "Filter by name or MAC" },
+    )
+}
+
+/** 🔍 돋보기 글리프 — material-icons 의존 회피(Canvas 직접 그림). 원 + 손잡이 선. */
+@Composable
+private fun SearchGlyph() {
+    Canvas(modifier = Modifier.size(16.dp)) {
+        val stroke = size.minDimension / 9f
+        val r = size.minDimension * 0.30f
+        val center = Offset(size.width * 0.40f, size.height * 0.40f)
+        drawCircle(
+            color = BleColors.TextMuted,
+            radius = r,
+            center = center,
+            style = Stroke(width = stroke),
+        )
+        drawLine(
+            color = BleColors.TextMuted,
+            start = Offset(center.x + r * 0.7f, center.y + r * 0.7f),
+            end = Offset(size.width * 0.92f, size.height * 0.92f),
+            strokeWidth = stroke,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun searchFieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = BleColors.BgSurface,
+    unfocusedContainerColor = BleColors.BgSurface,
+    focusedIndicatorColor = BleColors.Primary,
+    unfocusedIndicatorColor = BleColors.Border,
+    focusedTextColor = BleColors.TextPrimary,
+    unfocusedTextColor = BleColors.TextPrimary,
+    cursorColor = BleColors.Primary,
+    focusedLeadingIconColor = BleColors.TextMuted,
+    unfocusedLeadingIconColor = BleColors.TextMuted,
+)
 
 /**
  * iOS scanToggleButton 정합 캡슐 버튼. 라벨/스타일은 사용자 의도(userScanEnabled)를 따른다 —
