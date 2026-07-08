@@ -91,7 +91,6 @@ fun DeviceDetailScreen(
             .statusBarsPadding()
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
     ) {
         DetailHeader(
             deviceName = deviceName,
@@ -99,26 +98,33 @@ fun DeviceDetailScreen(
             onBack = onBack,
         )
 
-        Spacer(Modifier.height(32.dp))
+        // 본문(측정값): 헤더와 하단 버튼 사이 남은 공간을 채우고 그 안에서 중앙 정렬.
+        // weight(1f) 가 공간을 차지하므로 최상위 Column 에 verticalArrangement=Center 를 주면
+        // 무효가 된다 — 중앙 정렬은 이 컨테이너 내부에서 한다.
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            RssiReadout(state = state)
 
-        RssiReadout(state = state)
+            Spacer(Modifier.height(20.dp))
 
-        Spacer(Modifier.height(20.dp))
+            SignalBar(state = state)
 
-        SignalBar(state = state)
+            Spacer(Modifier.height(24.dp))
 
-        Spacer(Modifier.height(24.dp))
+            Text(
+                text = mac,
+                color = BleColors.TextMuted,
+                fontFamily = MonoFontFamily,
+                fontSize = 13.sp,
+            )
 
-        Text(
-            text = mac,
-            color = BleColors.TextMuted,
-            fontFamily = MonoFontFamily,
-            fontSize = 13.sp,
-        )
-
-        ActivePhyReadout(state = state, activePhy = uiState.activePhy)
-
-        Spacer(Modifier.weight(1f))
+            ActivePhyReadout(state = state, activePhy = uiState.activePhy)
+        }
 
         // 하단 고정 영역(에러 배너 + PHY 선택 + Connect/Disconnect 버튼): 내비바 inset 만큼 위로 —
         // 버튼이 시스템 내비게이션 바에 가리지 않게(정석 edge-to-edge). 배경은 Column 이 화면 끝까지 유지.
