@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -86,6 +90,9 @@ fun ScanListScreen(
         modifier = modifier
             .fillMaxSize()
             .background(BleColors.BgBase)
+            // 상단 고정 영역(헤더/검색/필터/배너): 상태바 inset 만큼만 아래로. statusBars insets 는
+            // top 만 있어 하단(LazyColumn 바닥)은 그대로 화면 끝(내비바 뒤)까지 유지된다(정석 edge-to-edge).
+            .statusBarsPadding()
             .padding(horizontal = 16.dp),
     ) {
         ScanHeader(isScanning = state.isScanning)
@@ -121,7 +128,12 @@ fun ScanListScreen(
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            // 스크롤 리스트: 하단 내비바 inset 을 콘텐츠 패딩으로(+ 기존 24.dp 여백 병합) — 리스트는
+            // 내비바 뒤로 스크롤되되 마지막 아이템이 바 위로 올라온다. 리스트에 navigationBarsPadding 을
+            // 주면 내비바 위에서 잘려 콘텐츠가 바 뒤로 못 흐르므로 금지(정석 edge-to-edge).
+            contentPadding = PaddingValues(
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp,
+            ),
         ) {
             items(filteredDevices, key = { it.id }) { device ->
                 DeviceCard(device = device, onClick = { onDeviceClick(device.id) })

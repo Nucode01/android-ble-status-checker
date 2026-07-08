@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -84,6 +86,9 @@ fun DeviceDetailScreen(
         modifier = modifier
             .fillMaxSize()
             .background(BleColors.BgBase)
+            // 상단 고정 영역(헤더 등): 상태바 inset 만큼만 아래로. statusBars insets 는 top 만 있어
+            // 하단은 화면 끝까지 유지 — 하단 고정 영역은 아래 Column 에서 navigationBarsPadding 로 별도 처리.
+            .statusBarsPadding()
             .padding(horizontal = 16.dp),
     ) {
         DetailHeader(
@@ -113,26 +118,30 @@ fun DeviceDetailScreen(
 
         Spacer(Modifier.weight(1f))
 
-        (state as? ConnectionState.Failed)?.let { failed ->
-            ErrorBanner(message = failed.message)
+        // 하단 고정 영역(에러 배너 + PHY 선택 + Connect/Disconnect 버튼): 내비바 inset 만큼 위로 —
+        // 버튼이 시스템 내비게이션 바에 가리지 않게(정석 edge-to-edge). 배경은 Column 이 화면 끝까지 유지.
+        Column(modifier = Modifier.navigationBarsPadding()) {
+            (state as? ConnectionState.Failed)?.let { failed ->
+                ErrorBanner(message = failed.message)
+                Spacer(Modifier.height(12.dp))
+            }
+
+            PhySelector(
+                selected = uiState.preferredPhy,
+                enabled = phySelectable,
+                supported = phySupported,
+                onSelect = { viewModel.send(ConnectionAction.PhySelected(it)) },
+            )
+
             Spacer(Modifier.height(12.dp))
+
+            ConnectButton(
+                state = state,
+                onSend = viewModel::send,
+            )
+
+            Spacer(Modifier.height(24.dp))
         }
-
-        PhySelector(
-            selected = uiState.preferredPhy,
-            enabled = phySelectable,
-            supported = phySupported,
-            onSelect = { viewModel.send(ConnectionAction.PhySelected(it)) },
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        ConnectButton(
-            state = state,
-            onSend = viewModel::send,
-        )
-
-        Spacer(Modifier.height(24.dp))
     }
 }
 
