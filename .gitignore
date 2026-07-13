@@ -1,5 +1,6 @@
 *.iml
 .gradle
+.kotlin
 /local.properties
 /.idea/
 .DS_Store
@@ -8,6 +9,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# 메모리 덤프 (프로파일러)
+*.hprof
 
 # 릴리스 서명 키 (커밋 금지)
 *.jks
