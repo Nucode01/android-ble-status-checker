@@ -97,6 +97,55 @@ class ScanFilteringTest {
         assertEquals(listOf("CC"), shown.map { it.id })
     }
 
+    // region 서비스 UUID 필터
+
+    private val heartRate = "0000180d-0000-1000-8000-00805f9b34fb"
+    private val battery = "0000180f-0000-1000-8000-00805f9b34fb"
+    private val uuidDevices = listOf(
+        DiscoveredDevice(id = "AA", displayName = "HR", rssi = -40, isConnectable = true, lastSeen = now, serviceUuids = listOf(heartRate)),
+        DiscoveredDevice(id = "BB", displayName = "Batt", rssi = -50, isConnectable = true, lastSeen = now, serviceUuids = listOf(battery)),
+        DiscoveredDevice(id = "CC", displayName = "None", rssi = -55, isConnectable = true, lastSeen = now, serviceUuids = emptyList()),
+    )
+
+    @Test
+    fun empty_serviceUuid_passes_all_including_devices_without_uuids() {
+        val result = applyScanFilter(uuidDevices, ScanFilter(serviceUuidContains = ""), now)
+        assertEquals(listOf("AA", "BB", "CC"), result.map { it.id })
+    }
+
+    @Test
+    fun serviceUuid_partial_16bit_shorthand_matches() {
+        // 128-bit 문자열의 일부("180d")로 매칭.
+        val result = applyScanFilter(uuidDevices, ScanFilter(serviceUuidContains = "180d"), now)
+        assertEquals(listOf("AA"), result.map { it.id })
+    }
+
+    @Test
+    fun serviceUuid_match_is_case_insensitive() {
+        val result = applyScanFilter(uuidDevices, ScanFilter(serviceUuidContains = "180D"), now)
+        assertEquals(listOf("AA"), result.map { it.id })
+    }
+
+    @Test
+    fun serviceUuid_query_excludes_devices_without_advertised_uuids() {
+        // 질의가 있으면 UUID 안 실은 기기(CC)는 탈락.
+        val result = applyScanFilter(uuidDevices, ScanFilter(serviceUuidContains = "1800"), now)
+        assertEquals(emptyList<String>(), result.map { it.id })
+    }
+
+    @Test
+    fun serviceUuid_intersects_other_filters() {
+        // battery UUID + minRssi -45 → BB(-50) 는 RSSI 로 탈락.
+        val result = applyScanFilter(
+            uuidDevices,
+            ScanFilter(serviceUuidContains = "180f", minRssi = -45),
+            now,
+        )
+        assertEquals(emptyList<String>(), result.map { it.id })
+    }
+
+    // endregion
+
     @Test
     fun minRssi_boundary_is_inclusive() {
         val result = applyScanFilter(devices, ScanFilter(minRssi = -70), now)

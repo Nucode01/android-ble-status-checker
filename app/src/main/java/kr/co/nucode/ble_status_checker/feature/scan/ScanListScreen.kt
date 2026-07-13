@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +56,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import kr.co.nucode.ble_status_checker.R
 import kr.co.nucode.ble_status_checker.domain.BluetoothAdapterState
 import kr.co.nucode.ble_status_checker.domain.DiscoveredDevice
 import kr.co.nucode.ble_status_checker.ui.theme.BleColors
@@ -212,7 +214,7 @@ private fun ScanHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = "Devices",
+            text = stringResource(R.string.scan_title),
             color = BleColors.TextPrimary,
             fontWeight = FontWeight.Medium,
             fontSize = 24.sp,
@@ -240,11 +242,12 @@ private fun ScanSearchField(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
+    val searchCd = stringResource(R.string.scan_search_cd)
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         placeholder = {
-            Text("filter by name or UUID", color = BleColors.TextMuted, fontSize = 14.sp)
+            Text(stringResource(R.string.scan_search_placeholder), color = BleColors.TextMuted, fontSize = 14.sp)
         },
         leadingIcon = { SearchGlyph() },
         singleLine = true,
@@ -253,7 +256,7 @@ private fun ScanSearchField(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 12.dp)
-            .semantics { contentDescription = "Filter by name or MAC" },
+            .semantics { contentDescription = searchCd },
     )
 }
 
@@ -307,6 +310,9 @@ private fun ScanToggleButton(
 ) {
     val fg = if (userScanEnabled) BleColors.BgBase else BleColors.Primary
     val bg = if (userScanEnabled) BleColors.Primary else BleColors.BgBase
+    val toggleCd = stringResource(
+        if (userScanEnabled) R.string.scan_toggle_scanning_cd else R.string.scan_toggle_stopped_cd,
+    )
     Row(
         modifier = Modifier
             .heightIn(min = 40.dp) // 탭 타겟
@@ -317,17 +323,14 @@ private fun ScanToggleButton(
                 else Modifier.border(1.dp, BleColors.Primary, CircleShape),
             )
             .clickable(onClick = onClick)
-            .semantics {
-                contentDescription =
-                    if (userScanEnabled) "Scanning, tap to stop" else "Stopped, tap to scan"
-            }
+            .semantics { contentDescription = toggleCd }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         ScanGlyph(isStop = userScanEnabled, color = fg)
         Text(
-            text = if (userScanEnabled) "Stop" else "Scan",
+            text = stringResource(if (userScanEnabled) R.string.scan_action_stop else R.string.scan_action_scan),
             color = fg,
             fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp,
@@ -356,12 +359,13 @@ private fun ScanGlyph(isStop: Boolean, color: Color) {
 /** iOS "line.3.horizontal.decrease" 대응 — 폭이 줄어드는 3선 필터 글리프(Canvas 직접 그림). */
 @Composable
 private fun FilterIconButton(onClick: () -> Unit) {
+    val filterCd = stringResource(R.string.scan_filter_cd)
     Box(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick)
-            .semantics { contentDescription = "Filter devices" },
+            .semantics { contentDescription = filterCd },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(18.dp)) {
@@ -384,7 +388,9 @@ private fun FilterIconButton(onClick: () -> Unit) {
 private fun EmptyState(isScanning: Boolean, modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Text(
-            text = if (isScanning) "Searching for devices…" else "No devices found",
+            text = stringResource(
+                if (isScanning) R.string.scan_empty_searching else R.string.scan_empty_none,
+            ),
             color = BleColors.TextMuted,
             fontSize = 14.sp,
         )
@@ -417,7 +423,7 @@ private fun DeviceCard(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = device.displayName ?: "(unnamed)",
+                text = device.displayName ?: stringResource(R.string.device_unnamed),
                 color = nameColor,
                 fontWeight = FontWeight.Medium,
                 fontSize = 15.sp,

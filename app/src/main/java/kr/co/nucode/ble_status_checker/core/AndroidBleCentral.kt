@@ -95,6 +95,9 @@ class AndroidBleCentral(
                 rssi = rssi,
                 isConnectable = connectable,
                 lastSeen = System.currentTimeMillis(),
+                // 광고에 실린 서비스 UUID(연결 불필요). 없으면 빈 목록. UUID.toString() 은 소문자 128-bit.
+                serviceUuids = result.scanRecord?.serviceUuids
+                    ?.map { it.uuid.toString() }.orEmpty(),
             )
             scope.launch { onDeviceDiscovered?.invoke(discovered) }
         }

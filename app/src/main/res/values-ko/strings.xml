@@ -1,0 +1,55 @@
+<resources>
+    <string name="app_name">BLE 상태 점검</string>
+
+    <!-- 스캔 화면 -->
+    <string name="scan_title">기기 목록</string>
+    <string name="scan_action_scan">스캔</string>
+    <string name="scan_action_stop">정지</string>
+    <string name="scan_search_placeholder">이름 또는 MAC 검색</string>
+    <string name="scan_search_cd">이름 또는 MAC으로 필터</string>
+    <string name="scan_filter_cd">기기 필터</string>
+    <string name="scan_toggle_scanning_cd">스캔 중, 탭하면 정지</string>
+    <string name="scan_toggle_stopped_cd">정지됨, 탭하면 스캔</string>
+    <string name="scan_empty_searching">기기 검색 중…</string>
+    <string name="scan_empty_none">발견된 기기 없음</string>
+    <string name="device_unnamed">(이름 없음)</string>
+
+    <!-- 필터 시트 -->
+    <string name="filter_title">필터</string>
+    <string name="filter_service_uuid_label">서비스 UUID</string>
+    <string name="filter_service_uuid_placeholder">예: 180d 또는 전체 UUID</string>
+    <string name="filter_service_uuid_hint">광고 패킷에 이 서비스 UUID를 실은 기기만 표시. 광고에 UUID가 없는 기기는 제외됨.</string>
+    <string name="filter_service_uuid_cd">광고 서비스 UUID로 필터</string>
+    <string name="filter_min_rssi">최소 RSSI</string>
+    <string name="filter_no_limit">제한 없음</string>
+    <string name="filter_connectable_only">연결 가능만</string>
+    <string name="filter_show_inactive">비활성 기기 표시</string>
+    <string name="filter_show_inactive_hint">끔(기본): 최근 %1$d초간 안 보인 기기를 숨김. 켬: 목록에 남기고 디밍. BLE는 \'사라짐\' 신호가 없어 best-effort 추정임.</string>
+
+    <!-- 기기 상세 -->
+    <string name="detail_connection_phy">연결 PHY</string>
+    <string name="detail_phy_unsupported">PHY 선택은 Android 8+</string>
+    <string name="detail_active_phy">PHY: %1$s</string>
+    <string name="btn_connect">연결</string>
+    <string name="btn_connecting">연결 중…</string>
+    <string name="btn_disconnect">연결 해제</string>
+    <string name="btn_disconnecting">연결 해제 중…</string>
+    <string name="state_connected">연결됨</string>
+    <string name="state_connecting">연결 중</string>
+    <string name="state_disconnecting">연결 해제 중</string>
+    <string name="state_failed">실패</string>
+    <string name="state_idle">대기</string>
+
+    <!-- 어댑터 상태 배너 -->
+    <string name="banner_bt_off_title">Bluetooth 꺼짐</string>
+    <string name="banner_bt_off_detail">스캔하려면 Bluetooth를 켜세요.</string>
+    <string name="banner_bt_off_action">Bluetooth 켜기</string>
+    <string name="banner_unauth_title">권한 필요</string>
+    <string name="banner_unauth_detail">BLE 스캔에 필요한 권한(%1$d개)이 없습니다.</string>
+    <string name="banner_unauth_action">권한 허용</string>
+    <string name="banner_location_title">위치 서비스 필요</string>
+    <string name="banner_location_detail">Android 11 이하에서는 BLE 스캔에 위치 서비스가 켜져 있어야 합니다.</string>
+    <string name="banner_location_action">위치 설정 열기</string>
+    <string name="banner_unsupported_title">BLE 미지원</string>
+    <string name="banner_unsupported_detail">이 기기는 Bluetooth Low Energy를 지원하지 않습니다.</string>
+</resources>

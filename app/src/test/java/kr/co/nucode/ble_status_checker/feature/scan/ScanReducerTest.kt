@@ -11,8 +11,15 @@ import org.junit.Test
 
 class ScanReducerTest {
 
-    private fun device(id: String, rssi: Int = -50) =
-        DiscoveredDevice(id = id, displayName = "d-$id", rssi = rssi, isConnectable = true, lastSeen = 0L)
+    private fun device(id: String, rssi: Int = -50, serviceUuids: List<String> = emptyList()) =
+        DiscoveredDevice(
+            id = id,
+            displayName = "d-$id",
+            rssi = rssi,
+            isConnectable = true,
+            lastSeen = 0L,
+            serviceUuids = serviceUuids,
+        )
 
     private fun on(state: ScanState = ScanState()) =
         state.copy(adapterState = BluetoothAdapterState.on)
@@ -206,6 +213,45 @@ class ScanReducerTest {
         assertEquals(listOf("AA", "BB"), next.devices.map { it.id }) // 순서 유지
         assertEquals(-40, next.devices.first { it.id == "AA" }.rssi) // 실시간 RSSI 교체
         assertEquals(2, next.devices.size)
+    }
+
+    @Test
+    fun deviceDiscovered_same_id_unions_serviceUuids_across_packets() {
+        // ADV/SCAN_RSP 가 UUID 를 나눠 실어도 union 유지 — 새 패킷에 UUID 가 없어도 기존 것 보존.
+        val prev = on().copy(
+            isForeground = true,
+            isScanning = true,
+            devices = listOf(device("AA", serviceUuids = listOf("uuid-a"))),
+        )
+        // 재관측 패킷엔 다른 UUID 하나만(기존 uuid-a 는 이 패킷에 없음).
+        val next = reduceScan(prev, ScanAction.DeviceDiscovered(device("AA", serviceUuids = listOf("uuid-b"))))
+
+        assertEquals(listOf("uuid-a", "uuid-b"), next.devices.single().serviceUuids)
+    }
+
+    @Test
+    fun deviceDiscovered_same_id_empty_packet_keeps_prior_serviceUuids() {
+        // UUID 없는 패킷이 와도 기존 UUID 를 덮지 않는다(필터 깜빡임 방지).
+        val prev = on().copy(
+            isForeground = true,
+            isScanning = true,
+            devices = listOf(device("AA", serviceUuids = listOf("uuid-a"))),
+        )
+        val next = reduceScan(prev, ScanAction.DeviceDiscovered(device("AA", serviceUuids = emptyList())))
+
+        assertEquals(listOf("uuid-a"), next.devices.single().serviceUuids)
+    }
+
+    @Test
+    fun deviceDiscovered_union_dedupes_repeated_uuid() {
+        val prev = on().copy(
+            isForeground = true,
+            isScanning = true,
+            devices = listOf(device("AA", serviceUuids = listOf("uuid-a"))),
+        )
+        val next = reduceScan(prev, ScanAction.DeviceDiscovered(device("AA", serviceUuids = listOf("uuid-a"))))
+
+        assertEquals(listOf("uuid-a"), next.devices.single().serviceUuids)
     }
 
     @Test

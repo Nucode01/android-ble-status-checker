@@ -5,20 +5,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kr.co.nucode.ble_status_checker.R
 import kr.co.nucode.ble_status_checker.domain.DiscoveredDevice
 import kr.co.nucode.ble_status_checker.domain.ScanFilter
 import kr.co.nucode.ble_status_checker.ui.theme.BleColors
@@ -56,13 +63,37 @@ fun ScanFilterSheet(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Text(
-                text = "필터",
+                text = stringResource(R.string.filter_title),
                 color = BleColors.TextPrimary,
                 fontWeight = FontWeight.Medium,
                 fontSize = 18.sp,
             )
 
-            // 이름/MAC 검색은 헤더 하단 인라인 텍스트필드로 이관(중복 방지). 시트엔 RSSI/연결가능/비활성만.
+            // 이름/MAC 검색은 헤더 하단 인라인 텍스트필드로 이관(중복 방지). 시트엔 서비스 UUID/RSSI/연결가능/비활성.
+
+            // 서비스 UUID(광고 패킷). "180d" 같은 부분 문자열로도 매칭.
+            val uuidCd = stringResource(R.string.filter_service_uuid_cd)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.filter_service_uuid_label), color = BleColors.TextSecondary, fontSize = 14.sp)
+                OutlinedTextField(
+                    value = filter.serviceUuidContains,
+                    onValueChange = { onFilterChange(filter.copy(serviceUuidContains = it)) },
+                    placeholder = {
+                        Text(stringResource(R.string.filter_service_uuid_placeholder), color = BleColors.TextMuted, fontSize = 14.sp)
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = uuidFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = uuidCd },
+                )
+                Text(
+                    text = stringResource(R.string.filter_service_uuid_hint),
+                    color = BleColors.TextMuted,
+                    fontSize = 12.sp,
+                )
+            }
 
             // 최소 RSSI
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -71,9 +102,9 @@ fun ScanFilterSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("최소 RSSI", color = BleColors.TextSecondary, fontSize = 14.sp)
+                    Text(stringResource(R.string.filter_min_rssi), color = BleColors.TextSecondary, fontSize = 14.sp)
                     Text(
-                        text = filter.minRssi?.let { "$it dBm" } ?: "제한 없음",
+                        text = filter.minRssi?.let { "$it dBm" } ?: stringResource(R.string.filter_no_limit),
                         color = BleColors.TextPrimary,
                         fontFamily = MonoFontFamily,
                         fontSize = 14.sp,
@@ -102,7 +133,7 @@ fun ScanFilterSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("연결 가능만", color = BleColors.TextSecondary, fontSize = 14.sp)
+                Text(stringResource(R.string.filter_connectable_only), color = BleColors.TextSecondary, fontSize = 14.sp)
                 Switch(
                     checked = filter.connectableOnly,
                     onCheckedChange = { onFilterChange(filter.copy(connectableOnly = it)) },
@@ -117,7 +148,7 @@ fun ScanFilterSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("비활성 기기 표시", color = BleColors.TextSecondary, fontSize = 14.sp)
+                    Text(stringResource(R.string.filter_show_inactive), color = BleColors.TextSecondary, fontSize = 14.sp)
                     Switch(
                         checked = filter.showInactiveDevices,
                         onCheckedChange = { onFilterChange(filter.copy(showInactiveDevices = it)) },
@@ -125,9 +156,10 @@ fun ScanFilterSheet(
                     )
                 }
                 Text(
-                    text = "끔(기본): 최근 " +
-                        "${DiscoveredDevice.STALE_THRESHOLD_MILLIS / 1000}초간 안 보인 기기를 숨김. " +
-                        "켬: 목록에 남기고 디밍. BLE 는 '사라짐' 신호가 없어 best-effort 추정임.",
+                    text = stringResource(
+                        R.string.filter_show_inactive_hint,
+                        (DiscoveredDevice.STALE_THRESHOLD_MILLIS / 1000).toInt(),
+                    ),
                     color = BleColors.TextMuted,
                     fontSize = 12.sp,
                 )
@@ -135,6 +167,18 @@ fun ScanFilterSheet(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun uuidFieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = BleColors.BgSurface,
+    unfocusedContainerColor = BleColors.BgSurface,
+    focusedIndicatorColor = BleColors.Primary,
+    unfocusedIndicatorColor = BleColors.Border,
+    focusedTextColor = BleColors.TextPrimary,
+    unfocusedTextColor = BleColors.TextPrimary,
+    cursorColor = BleColors.Primary,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

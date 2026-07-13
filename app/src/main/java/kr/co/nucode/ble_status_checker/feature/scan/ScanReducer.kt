@@ -65,14 +65,22 @@ fun scanEffect(action: ScanAction, prev: ScanState, result: ScanState): ScanEffe
     else -> null
 }
 
-/** 같은 id 면 제자리 교체(순서 유지, 실시간 RSSI 갱신), 없으면 말미 추가. */
+/**
+ * 같은 id 면 제자리 교체(순서 유지, 실시간 RSSI 갱신), 없으면 말미 추가.
+ * serviceUuids 만은 교체가 아니라 union 병합한다 — 같은 기기의 ADV/SCAN_RSP 패킷이 UUID 를
+ * 나눠 실어 새 패킷에 UUID 가 없을 수 있는데, 덮으면 서비스 UUID 필터가 깜빡인다. 한 번 관측한
+ * UUID 는 세션 동안 유지(기기가 stale 로 목록에서 빠지면 함께 사라짐).
+ */
 private fun upsertDevice(
     devices: List<DiscoveredDevice>,
     device: DiscoveredDevice,
 ): List<DiscoveredDevice> {
     val index = devices.indexOfFirst { it.id == device.id }
     return if (index >= 0) {
-        devices.toMutableList().also { it[index] = device }
+        val merged = device.copy(
+            serviceUuids = (devices[index].serviceUuids + device.serviceUuids).distinct(),
+        )
+        devices.toMutableList().also { it[index] = merged }
     } else {
         devices + device
     }

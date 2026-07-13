@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -25,9 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kr.co.nucode.ble_status_checker.R
 import kr.co.nucode.ble_status_checker.domain.BluetoothAdapterState
 import kr.co.nucode.ble_status_checker.domain.requiredBlePermissions
 import kr.co.nucode.ble_status_checker.ui.theme.BleColors
@@ -64,7 +67,7 @@ fun AdapterStatusBanner(
                     .background(info.accent, CircleShape),
             )
             Text(
-                text = info.title,
+                text = stringResource(info.titleRes),
                 color = BleColors.TextPrimary,
                 fontWeight = FontWeight.Medium,
                 fontSize = 14.sp,
@@ -72,12 +75,13 @@ fun AdapterStatusBanner(
             )
         }
         Text(
-            text = info.detail,
+            text = info.detailArg?.let { stringResource(info.detailRes, it) }
+                ?: stringResource(info.detailRes),
             color = BleColors.TextSecondary,
             fontSize = 12.sp,
         )
 
-        info.actionLabel?.let { label ->
+        info.actionLabelRes?.let { labelRes ->
             Button(
                 onClick = { onBannerAction(context, state, onRequestPermissions) },
                 colors = ButtonDefaults.buttonColors(
@@ -86,7 +90,7 @@ fun AdapterStatusBanner(
                 ),
                 shape = RoundedCornerShape(8.dp),
             ) {
-                Text(label, fontWeight = FontWeight.Medium)
+                Text(stringResource(labelRes), fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -113,42 +117,55 @@ private fun onBannerAction(
 }
 
 private data class BannerInfo(
-    val title: String,
-    val detail: String,
+    @StringRes val titleRes: Int,
+    @StringRes val detailRes: Int,
+    /** detailRes 가 포맷 인자(%1$d)를 가질 때 그 값. 없으면 null. */
+    val detailArg: Int?,
     val accent: Color,
-    val actionLabel: String?,
+    @StringRes val actionLabelRes: Int?,
 )
 
 private fun bannerInfo(state: BluetoothAdapterState): BannerInfo = when (state) {
     BluetoothAdapterState.off -> BannerInfo(
-        title = "Bluetooth 꺼짐",
-        detail = "스캔하려면 Bluetooth 를 켜세요.",
+        titleRes = R.string.banner_bt_off_title,
+        detailRes = R.string.banner_bt_off_detail,
+        detailArg = null,
         accent = BleColors.StatusWarn,
-        actionLabel = "Bluetooth 켜기",
+        actionLabelRes = R.string.banner_bt_off_action,
     )
 
     BluetoothAdapterState.unauthorized -> BannerInfo(
-        title = "권한 필요",
-        detail = "BLE 스캔에 필요한 권한(${requiredBlePermissions(Build.VERSION.SDK_INT).size}개)이 없습니다.",
+        titleRes = R.string.banner_unauth_title,
+        detailRes = R.string.banner_unauth_detail,
+        detailArg = requiredBlePermissions(Build.VERSION.SDK_INT).size,
         accent = BleColors.StatusError,
-        actionLabel = "권한 허용",
+        actionLabelRes = R.string.banner_unauth_action,
     )
 
     BluetoothAdapterState.locationDisabled -> BannerInfo(
-        title = "위치 서비스 필요",
-        detail = "Android 11 이하에서는 BLE 스캔에 위치 서비스가 켜져 있어야 합니다.",
+        titleRes = R.string.banner_location_title,
+        detailRes = R.string.banner_location_detail,
+        detailArg = null,
         accent = BleColors.StatusWarn,
-        actionLabel = "위치 설정 열기",
+        actionLabelRes = R.string.banner_location_action,
     )
 
     BluetoothAdapterState.unsupported -> BannerInfo(
-        title = "BLE 미지원",
-        detail = "이 기기는 Bluetooth Low Energy 를 지원하지 않습니다.",
+        titleRes = R.string.banner_unsupported_title,
+        detailRes = R.string.banner_unsupported_detail,
+        detailArg = null,
         accent = BleColors.StatusError,
-        actionLabel = null,
+        actionLabelRes = null,
     )
 
-    BluetoothAdapterState.on -> BannerInfo("", "", BleColors.StatusOk, null)
+    // on: 상단 early return 으로 도달 불가. 배너 미표시라 문자열은 쓰이지 않음.
+    BluetoothAdapterState.on -> BannerInfo(
+        titleRes = R.string.banner_unsupported_title,
+        detailRes = R.string.banner_unsupported_detail,
+        detailArg = null,
+        accent = BleColors.StatusOk,
+        actionLabelRes = null,
+    )
 }
 
 private fun appSettingsIntent(packageName: String): Intent =

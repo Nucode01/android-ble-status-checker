@@ -1,6 +1,7 @@
 package kr.co.nucode.ble_status_checker.feature.devicedetail
 
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,6 +36,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kr.co.nucode.ble_status_checker.R
 import kr.co.nucode.ble_status_checker.domain.BlePhy
 import kr.co.nucode.ble_status_checker.domain.ConnectionState
 import kr.co.nucode.ble_status_checker.ui.theme.BleColors
@@ -162,7 +165,7 @@ private fun ActivePhyReadout(state: ConnectionState, activePhy: BlePhy?) {
     if (state !is ConnectionState.Connected) return
     Spacer(Modifier.height(6.dp))
     Text(
-        text = "PHY: ${activePhy?.displayLabel ?: "—"}",
+        text = stringResource(R.string.detail_active_phy, activePhy?.displayLabel ?: "—"),
         color = BleColors.TextSecondary,
         fontFamily = MonoFontFamily,
         fontSize = 13.sp,
@@ -183,7 +186,7 @@ private fun PhySelector(
 ) {
     Column {
         Text(
-            text = "연결 PHY",
+            text = stringResource(R.string.detail_connection_phy),
             color = BleColors.TextSecondary,
             fontSize = 13.sp,
         )
@@ -202,7 +205,7 @@ private fun PhySelector(
         if (!supported) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "PHY 선택은 Android 8+",
+                text = stringResource(R.string.detail_phy_unsupported),
                 color = BleColors.TextMuted,
                 fontSize = 12.sp,
             )
@@ -274,7 +277,7 @@ private fun DetailHeader(
         Spacer(Modifier.width(4.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = deviceName ?: "(unnamed)",
+                text = deviceName ?: stringResource(R.string.device_unnamed),
                 color = BleColors.TextPrimary,
                 fontWeight = FontWeight.Medium,
                 fontSize = 20.sp,
@@ -288,7 +291,7 @@ private fun DetailHeader(
                         .background(status.color, CircleShape),
                 )
                 Text(
-                    text = status.label,
+                    text = stringResource(status.labelRes),
                     color = BleColors.TextSecondary,
                     fontWeight = FontWeight.Medium,
                     fontSize = 14.sp,
@@ -299,18 +302,18 @@ private fun DetailHeader(
     }
 }
 
-private data class StatusDescriptor(val color: Color, val label: String)
+private data class StatusDescriptor(val color: Color, @StringRes val labelRes: Int)
 
 /**
  * 상태 점 색 + 라벨(색만으로 정보 전달 금지 — design-scope §7). 라벨/색은 iOS statusLabel/statusColor 그대로:
  * Connected=Ok, Connecting/Disconnecting=Warn, Failed=Error, Idle=Muted.
  */
 private fun ConnectionState.statusDescriptor(): StatusDescriptor = when (this) {
-    is ConnectionState.Connected -> StatusDescriptor(BleColors.StatusOk, "Connected")
-    is ConnectionState.Connecting -> StatusDescriptor(BleColors.StatusWarn, "Connecting")
-    ConnectionState.Disconnecting -> StatusDescriptor(BleColors.StatusWarn, "Disconnecting")
-    is ConnectionState.Failed -> StatusDescriptor(BleColors.StatusError, "Failed")
-    ConnectionState.Idle -> StatusDescriptor(BleColors.TextMuted, "Idle")
+    is ConnectionState.Connected -> StatusDescriptor(BleColors.StatusOk, R.string.state_connected)
+    is ConnectionState.Connecting -> StatusDescriptor(BleColors.StatusWarn, R.string.state_connecting)
+    ConnectionState.Disconnecting -> StatusDescriptor(BleColors.StatusWarn, R.string.state_disconnecting)
+    is ConnectionState.Failed -> StatusDescriptor(BleColors.StatusError, R.string.state_failed)
+    ConnectionState.Idle -> StatusDescriptor(BleColors.TextMuted, R.string.state_idle)
 }
 
 // endregion
@@ -391,11 +394,11 @@ private fun ConnectButton(
     onSend: (ConnectionAction) -> Unit,
 ) {
     val spec = when (state) {
-        ConnectionState.Idle -> ButtonSpec("Connect", enabled = true) { onSend(ConnectionAction.ConnectTapped) }
-        is ConnectionState.Failed -> ButtonSpec("Connect", enabled = true) { onSend(ConnectionAction.RetryTapped) }
-        is ConnectionState.Connecting -> ButtonSpec("Connecting…", enabled = false) {}
-        is ConnectionState.Connected -> ButtonSpec("Disconnect", enabled = true) { onSend(ConnectionAction.DisconnectTapped) }
-        ConnectionState.Disconnecting -> ButtonSpec("Disconnecting…", enabled = false) {}
+        ConnectionState.Idle -> ButtonSpec(R.string.btn_connect, enabled = true) { onSend(ConnectionAction.ConnectTapped) }
+        is ConnectionState.Failed -> ButtonSpec(R.string.btn_connect, enabled = true) { onSend(ConnectionAction.RetryTapped) }
+        is ConnectionState.Connecting -> ButtonSpec(R.string.btn_connecting, enabled = false) {}
+        is ConnectionState.Connected -> ButtonSpec(R.string.btn_disconnect, enabled = true) { onSend(ConnectionAction.DisconnectTapped) }
+        ConnectionState.Disconnecting -> ButtonSpec(R.string.btn_disconnecting, enabled = false) {}
     }
     val bg = if (spec.enabled) BleColors.Primary else BleColors.Border
     val fg = if (spec.enabled) BleColors.BgBase else BleColors.TextMuted // primary=어두운 텍스트
@@ -408,11 +411,11 @@ private fun ConnectButton(
             .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = spec.label, color = fg, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Text(text = stringResource(spec.labelRes), color = fg, fontWeight = FontWeight.Medium, fontSize = 15.sp)
     }
 }
 
-private data class ButtonSpec(val label: String, val enabled: Boolean, val onClick: () -> Unit)
+private data class ButtonSpec(@StringRes val labelRes: Int, val enabled: Boolean, val onClick: () -> Unit)
 
 // endregion
 

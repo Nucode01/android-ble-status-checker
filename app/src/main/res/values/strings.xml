@@ -1,3 +1,55 @@
 <resources>
-    <string name="app_name">ble_status_checker</string>
+    <string name="app_name">BLE Status Checker</string>
+
+    <!-- Scan screen -->
+    <string name="scan_title">Devices</string>
+    <string name="scan_action_scan">Scan</string>
+    <string name="scan_action_stop">Stop</string>
+    <string name="scan_search_placeholder">filter by name or MAC</string>
+    <string name="scan_search_cd">Filter by name or MAC</string>
+    <string name="scan_filter_cd">Filter devices</string>
+    <string name="scan_toggle_scanning_cd">Scanning, tap to stop</string>
+    <string name="scan_toggle_stopped_cd">Stopped, tap to scan</string>
+    <string name="scan_empty_searching">Searching for devices…</string>
+    <string name="scan_empty_none">No devices found</string>
+    <string name="device_unnamed">(unnamed)</string>
+
+    <!-- Filter sheet -->
+    <string name="filter_title">Filter</string>
+    <string name="filter_service_uuid_label">Service UUID</string>
+    <string name="filter_service_uuid_placeholder">e.g. 180d or full UUID</string>
+    <string name="filter_service_uuid_hint">Show only devices advertising this service UUID. Devices that don\'t advertise a UUID are excluded.</string>
+    <string name="filter_service_uuid_cd">Filter by advertised service UUID</string>
+    <string name="filter_min_rssi">Min RSSI</string>
+    <string name="filter_no_limit">No limit</string>
+    <string name="filter_connectable_only">Connectable only</string>
+    <string name="filter_show_inactive">Show inactive devices</string>
+    <string name="filter_show_inactive_hint">Off (default): hides devices not seen for %1$d s. On: keeps them in the list, dimmed. BLE has no \'disappeared\' signal, so this is a best-effort estimate.</string>
+
+    <!-- Device detail -->
+    <string name="detail_connection_phy">Connection PHY</string>
+    <string name="detail_phy_unsupported">PHY selection requires Android 8+</string>
+    <string name="detail_active_phy">PHY: %1$s</string>
+    <string name="btn_connect">Connect</string>
+    <string name="btn_connecting">Connecting…</string>
+    <string name="btn_disconnect">Disconnect</string>
+    <string name="btn_disconnecting">Disconnecting…</string>
+    <string name="state_connected">Connected</string>
+    <string name="state_connecting">Connecting</string>
+    <string name="state_disconnecting">Disconnecting</string>
+    <string name="state_failed">Failed</string>
+    <string name="state_idle">Idle</string>
+
+    <!-- Adapter status banner -->
+    <string name="banner_bt_off_title">Bluetooth off</string>
+    <string name="banner_bt_off_detail">Turn on Bluetooth to scan.</string>
+    <string name="banner_bt_off_action">Turn on Bluetooth</string>
+    <string name="banner_unauth_title">Permission required</string>
+    <string name="banner_unauth_detail">Missing %1$d permission(s) required for BLE scanning.</string>
+    <string name="banner_unauth_action">Grant permission</string>
+    <string name="banner_location_title">Location service required</string>
+    <string name="banner_location_detail">On Android 11 and below, location service must be on for BLE scanning.</string>
+    <string name="banner_location_action">Open location settings</string>
+    <string name="banner_unsupported_title">BLE not supported</string>
+    <string name="banner_unsupported_detail">This device does not support Bluetooth Low Energy.</string>
 </resources>
