@@ -12,7 +12,10 @@ Android 7.0(API 24) 이상 실기기가 필요하다. 에뮬레이터는 BLE 라
 
 `app/build/outputs/apk/debug/app-debug.apk` 를 설치하고 실행한다. 권한이나 블루투스 설정이 부족하면 상단 배너가 안내한다. Scan → 기기 탭 → Connect 순서로 써보면 된다. 연결이 "GATT error 133"으로 실패할 수 있는데, Android BLE에서 제일 흔한 실패이고 앱이 1회 재시도한다. 아래 3번 항목 참고.
 
-<!-- TODO: 실기기 스크린샷 2장 추가 -->
+<p>
+  <img src="screenshots/scan.png" width="300" alt="스캔 화면 — 기기 목록과 RSSI">
+  <img src="screenshots/device-detail.png" width="300" alt="기기 상세 화면 — 연결됨, 실시간 RSSI 와 협상 PHY">
+</p>
 
 ## BLE 용어
 
@@ -21,10 +24,10 @@ Android 7.0(API 24) 이상 실기기가 필요하다. 에뮬레이터는 BLE 라
 - **central / peripheral** — BLE 의 두 역할. peripheral(센서, 비콘 등)이 자신을 알리고, central 이 찾아서 연결한다. 폰 앱은 보통 central 이고 이 앱도 그렇다.
 - **광고(advertising)** — peripheral 이 연결 없이 주기적으로 뿌리는 짧은 패킷. 기기 이름, 서비스 UUID 같은 소량 정보가 실린다. 코드의 `scanRecord` 가 이 패킷의 내용이다.
 - **스캔** — 광고 패킷을 수신하는 것. 연결이 아니다. 스캔만으로 이름·RSSI·서비스 UUID 를 얻는다.
-- **GATT** — 연결한 뒤 데이터를 주고받는 프로토콜. `connectGatt()` 로 연결하면 `BluetoothGatt` 핸들을 얻고, 이후 읽기/쓰기 요청은 전부 이 핸들로 나간다. 이 앱은 GATT 로 RSSI 만 읽는다.
+- **GATT** — 연결한 뒤 데이터를 주고받는 프로토콜. `connectGatt()` 로 연결하면 `BluetoothGatt` 핸들을 얻고, 이후 읽기/쓰기 요청은 전부 이 핸들로 나간다. 이 앱은 `BluetoothGatt` 핸들로 RSSI 만 읽는다.
 - **서비스 UUID** — 기기가 제공하는 기능의 식별자(예: `180D` = Heart Rate). 광고에 실리기도 한다. 이 앱의 UUID 필터는 광고에 실린 것만 본다.
 - **RSSI** — 수신 신호 세기(dBm). 음수이고 0에 가까울수록 강하다. 대략적인 거리 감으로 쓴다.
-- **MAC 주소** — 기기 주소. BLE 4.2+ 기기는 추적 방지를 위해 주기적으로 랜덤 변경하므로, 앱 세션을 넘겨 저장·재사용하면 안 된다.
+- **MAC 주소** — 기기 주소. 많은 기기가 추적 방지를 위해 주기적으로 랜덤 변경하므로, 앱 세션을 넘겨 저장·재사용하면 안 된다.
 - **PHY** — 전파를 실어 보내는 물리 계층 방식(1M/2M/Coded). 2M 은 고속, Coded 는 장거리. 심화 단계(4번)에서만 쓴다.
 
 ## 구현 순서
@@ -143,7 +146,7 @@ val gattCallback = object : BluetoothGattCallback() {
 }
 
 // 반환된 핸들로 disconnect(), readRemoteRssi() 등 이후 요청을 보낸다.
-val gatt: BluetoothGatt = device.connectGatt(
+val gatt: BluetoothGatt? = device.connectGatt( // null 반환 가능(어댑터 off 등) — 링크 파일의 실패 처리 참고
     context, /* autoConnect = */ false, gattCallback, BluetoothDevice.TRANSPORT_LE,
 )
 ```
