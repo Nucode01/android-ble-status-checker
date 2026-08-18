@@ -1,35 +1,83 @@
 # BLE Status Checker
 
-BLE 기기를 **스캔·필터·연결하고 실시간 RSSI를 모니터링**하는 Android 진단 도구. 데이터 송수신은 하지 않는다. 펌웨어·임베디드 개발자를 위한 계측 도구(instrument)이지 소비자 앱이 아니다.
+BLE 경험이 없는 안드로이드 개발자를 위한 학습용 데모. BLE 기기 스캔과 연결/해제를 구현할 때 필요한 것들을 동작하는 코드로 정리했다. 데이터 송수신은 하지 않는다. characteristic 선택, TX/RX, 백그라운드 스캔, 서비스 디스커버리는 범위 밖.
 
-## 기능
+## 실행
 
-**있음**
-- BLE 스캔 (포그라운드 전용 — 화면이 보일 때만 스캔, 이탈 시 즉시 정지)
-- 필터: 이름 포함 / 최소 RSSI / connectable-only / 광고 서비스 UUID
-- 이름·MAC 검색
-- 연결 / 해제
-- 실시간 RSSI 폴링
-- 연결 PHY 선택 (1M / 2M / Coded, Android 8.0+) 및 협상된 PHY 표시
+Android 7.0(API 24) 이상 실기기가 필요하다. 에뮬레이터는 BLE 라디오가 없어서 스캔이 안 된다.
 
-**없음** (의도적 제외)
-- characteristic 선택, 데이터 송수신(TX/RX)
-- 백그라운드 스캔
-- 서비스 디스커버리 (RSSI만 필요하므로 수행하지 않음)
+```bash
+./gradlew assembleDebug
+```
 
-## 화면
+`app/build/outputs/apk/debug/app-debug.apk` 를 설치하고 실행한다. 권한이나 블루투스 설정이 부족하면 상단 배너가 안내한다. Scan → 기기 탭 → Connect 순서로 써보면 된다. 연결이 "GATT error 133"으로 실패할 수 있는데, Android BLE에서 제일 흔한 실패이고 앱이 1회 재시도한다. 아래 3번 항목 참고.
 
-**Scan → DeviceDetail** 2개 화면.
+<!-- TODO: 실기기 스크린샷 2장 추가 -->
 
-| Scan | DeviceDetail |
-|------|--------------|
-| 주변 BLE 기기 목록, 필터·검색, 실시간 RSSI | 연결 상태, 실시간 RSSI, PHY 선택/표시 |
+## 구현 순서
 
-<!-- TODO: 실기기 빌드 후 스크린샷 2장 추가 (docs/) -->
+권한 → 스캔 → 연결 → 연결 후 읽기 → 정리 순서로 정리했다. 앞 단계가 안 되면 뒷 단계도 안 된다. 각 단계에서 부딪히는 문제와 해당 코드 링크를 같이 적었다.
 
-## RSSI 읽는 법
+### 0. 전제: 리듀서 구조
 
-RSSI(dBm)는 신호 세기다. 값이 클수록(0에 가까울수록) 강하다.
+`ScanCallback`/`BluetoothGattCallback` 은 메인 스레드가 아닌 임의의 시스템 스레드(바인더 스레드)에서, 순서 보장 없이 온다. 중복으로 오기도 하고 아예 안 오기도 한다. 콜백에서 상태를 직접 고치면 레이스나 "이미 끊긴 연결에 늦게 도착한 콜백" 문제를 피하기 어렵다.
+
+그래서 이 프로젝트는 화면마다 순수 리듀서를 두고 상태 변경을 `reduce(state, action)` 으로만 한다. `when` 에 없는 (상태, 액션) 조합은 무시된다. Connecting 중에 온 RssiUpdated 를 버리는 식의 규칙이 코드에 그대로 드러난다. [`ConnectionReducer.kt`][connreducer] 상단 주석에 상태×액션 전이표가 있다. 리듀서가 순수 함수라 실기기 없이 JVM 테스트로 검증할 수 있다([`ConnectionReducerTest.kt`][conntest], [`ScanReducerTest.kt`][scantest]).
+
+```
+core/     android.bluetooth 래핑. 함정 처리는 대부분 여기
+domain/   순수 Kotlin 모델·정책. 전부 단위 테스트
+feature/  화면 단위 State + Action + Reducer + ViewModel
+```
+
+### 1. 권한과 어댑터 상태
+
+API 31 기준으로 권한 체계가 갈린다.
+
+- 31 이상: `BLUETOOTH_SCAN`(`neverForLocation`) + `BLUETOOTH_CONNECT`
+- 30 이하: `BLUETOOTH`/`BLUETOOTH_ADMIN`(`maxSdkVersion=30`) + `ACCESS_FINE_LOCATION`
+
+매니페스트([`AndroidManifest.xml`][manifest])와 런타임 요청 둘 다 `SDK_INT` 분기가 필요하다. 분기는 [`BlePermissions.kt`][perms] 한 곳에 모아서 매니페스트, 요청, 배너가 어긋나지 않게 했다.
+
+주의할 것: API 30 이하는 위치 권한이 있어도 위치 서비스(GPS)가 꺼져 있으면 스캔 결과가 0건이다. 에러도 안 난다.
+
+결국 "지금 스캔 가능한가"는 어댑터 존재, 권한, 위치 서비스, on/off 브로드캐스트 네 가지를 합성해야 나온다([`AdapterStatePolicy.kt`][policy]). 상태별로 설정 화면을 안내하는 배너는 [`AdapterStatusBanner.kt`][banner], 런타임 요청 배선은 [`MainActivity.kt`][main].
+
+### 2. 스캔
+
+`startScan` 자체는 짧다. `SCAN_MODE_LOW_LATENCY` + `CALLBACK_TYPE_ALL_MATCHES` + `reportDelay(0)`. 나머지는 콜백 처리다([`AndroidBleCentral.kt`][central]).
+
+- 콜백은 시스템의 작업 스레드에서 온다. 상태에 반영하기 전에 메인 스레드로 넘겨서 처리한다. UI 상태는 메인 스레드만 만지게 한다는 원칙이다.
+- RSSI 127은 "값 없음" sentinel이다. 걸러야 한다.
+- 이름은 `scanRecord.deviceName` 을 쓴다. `device.name` 은 CONNECT 권한과 바인더 왕복이 필요하고 연결 전엔 null인 경우가 많다.
+- 스캔 스로틀링: 30초에 5회 넘게 `startScan` 하면 무시되거나 `SCAN_FAILED_SCANNING_TOO_FREQUENTLY`(6) 로 실패한다. 스캔은 켠 채 유지하고 화면 이탈 시 정지하는 패턴으로 간다. [`ScanReducer.kt`][scanreducer] 는 게이트가 false→true 로 바뀔 때만 StartScan effect 를 내기 때문에 재발사 자체가 안 나온다. 그래도 실패하면 `onScanFailed` 코드를 화면에 띄우고, 자동 재시작은 하지 않는다.
+
+### 3. 연결
+
+[`AndroidBleDeviceConnection.kt`][conn].
+
+- `connectGatt(context, false, callback, TRANSPORT_LE)`. `TRANSPORT_LE` 를 안 주면 듀얼모드 기기에서 클래식 블루투스로 붙으려다 실패할 수 있다. `autoConnect` 는 false.
+- 타임아웃은 직접 건다(여기선 10초). 콜백이 안 오는 경우가 실제로 있다. 타임아웃과 콜백이 경합하므로 결과 확정은 CAS로 1회만 한다.
+- Status 133: `status != GATT_SUCCESS` 면 `gatt.close()` 하고 실패를 통지한다. 재시도는 리듀서가 결정하고([`ConnectionReducer.kt`][connreducer], 2회 캡) 재시도할 땐 새 인스턴스를 만든다([`DeviceDetailViewModel.kt`][detailvm]). 실패한 GATT 객체는 재사용하지 않는다.
+- `gatt.close()` 는 해제, 실패, 타임아웃 모든 경로에서 부른다. 누락이 쌓이면 GATT 클라이언트 인터페이스(개수 제한 있음)가 고갈돼 이후 연결이 계속 실패한다. STATE_DISCONNECTED 콜백 자체가 유실될 때를 대비한 10초 워치독도 있다.
+
+### 4. 연결 후 읽기 (RSSI 폴링)
+
+GATT 오퍼레이션에는 내부 큐가 없고 outstanding 슬롯이 1개다. `readRemoteRssi()` 와 `readPhy()` 를 동시에 보내면 콜백이 유실되거나 GATT_ERROR가 난다.
+
+[`AndroidBleDeviceConnection.kt`][conn] 의 폴링 코루틴이 이걸 직렬화한다. 한 코루틴에서 `readPhy()` 1회, 이후 `readRemoteRssi()` 루프. 각 커맨드는 `CompletableDeferred` 로 콜백을 기다린 뒤 다음을 보낸다. 폴링 stop/restart 시 늦게 오는 콜백은 세대 토큰 비교로 버린다. 읽기/쓰기가 많은 앱이라면 이 패턴을 커맨드 큐로 일반화하면 된다.
+
+스캔+연결 데모 범위에서는 벗어나지만 이 문제를 보여주려고 폴링을 남겨뒀다. PHY 선택(1M/2M/Coded, Android 8.0+)도 이 단계에 있다.
+
+### 5. 정리
+
+- 포그라운드 전용: 화면 이탈(ON_STOP) 시 스캔은 정지. 연결 화면은 연결을 유지하고 폴링만 멈췄다가 복귀 시 재개한다.
+- 소유권: 스캔 자원은 Activity 스코프 컨테이너가 소유하고([`MainActivity.kt`][main]), 연결 인스턴스는 [`DeviceDetailViewModel.kt`][detailvm] 이 단독 소유한다. `onCleared` 순서는 폴링 정지 → disconnect → close(콜백에서).
+- MAC 주소는 세션 한정이다(BLE 4.2+ 랜덤화). 저장해뒀다 재사용하면 안 된다. 이 앱은 MAC을 어디에도 영속하지 않는다.
+
+## 참고
+
+RSSI(dBm)는 0에 가까울수록 강하다. 화면 표시 기준은 아래와 같고, 색약 대응으로 색과 텍스트를 같이 쓴다.
 
 | 구간 | 세기 | 표시 색 |
 |------|------|---------|
@@ -37,26 +85,22 @@ RSSI(dBm)는 신호 세기다. 값이 클수록(0에 가까울수록) 강하다.
 | −61 ~ −80 dBm | 중간 | warn (노랑) |
 | −81 dBm 이하 | 약함 | error (빨강) |
 
-색만으로 판단하지 않도록 상태는 색 + 텍스트를 함께 표시한다.
-
-## 요구사항
-
-- **Android 7.0 (API 24) 이상**
-- **BLE 실기기 필요** — 에뮬레이터는 BLE 라디오가 없어 스캔·연결·RSSI를 확인할 수 없다.
-- 권한: 블루투스 스캔/연결 권한. **Android 11 (API 30) 이하는 위치 권한 + 위치 서비스(GPS) ON이 있어야 스캔 결과가 나온다** — 앱이 배너로 안내한다.
-- 다크 테마 전용.
-
-## 빌드
-
 ```bash
-./gradlew assembleDebug      # 디버그 APK 빌드
-./gradlew testDebugUnitTest  # 단위 테스트 (리듀서 전이 등)
+./gradlew assembleDebug      # 디버그 APK
+./gradlew testDebugUnitTest  # 리듀서 전이, 늦게 온 콜백 무시 등
 ```
 
-빌드된 APK를 실기기에 설치해 실행한다.
+스캔/연결/RSSI의 실제 동작 확인은 실기기에서만 가능하다. 리듀서와 domain은 순수 함수라 BLE 없이 로컬 테스트로 돈다.
 
-## 문서
-
-- [`CLAUDE.md`](CLAUDE.md) — 아키텍처·구현 규약·Android BLE 함정 대응 (기여자용)
-- [`docs/design-scope.md`](docs/design-scope.md) — 디자인 스펙 / RSSI 임계값
-- [`docs/implementation-plan-draft-android.md`](docs/implementation-plan-draft-android.md) — 구현 계획 초안
+[scanreducer]: app/src/main/java/kr/co/nucode/ble_status_checker/feature/scan/ScanReducer.kt
+[central]: app/src/main/java/kr/co/nucode/ble_status_checker/core/AndroidBleCentral.kt
+[conn]: app/src/main/java/kr/co/nucode/ble_status_checker/core/AndroidBleDeviceConnection.kt
+[connreducer]: app/src/main/java/kr/co/nucode/ble_status_checker/feature/devicedetail/ConnectionReducer.kt
+[detailvm]: app/src/main/java/kr/co/nucode/ble_status_checker/feature/devicedetail/DeviceDetailViewModel.kt
+[policy]: app/src/main/java/kr/co/nucode/ble_status_checker/domain/AdapterStatePolicy.kt
+[perms]: app/src/main/java/kr/co/nucode/ble_status_checker/domain/BlePermissions.kt
+[banner]: app/src/main/java/kr/co/nucode/ble_status_checker/feature/scan/AdapterStatusBanner.kt
+[manifest]: app/src/main/AndroidManifest.xml
+[main]: app/src/main/java/kr/co/nucode/ble_status_checker/MainActivity.kt
+[conntest]: app/src/test/java/kr/co/nucode/ble_status_checker/feature/devicedetail/ConnectionReducerTest.kt
+[scantest]: app/src/test/java/kr/co/nucode/ble_status_checker/feature/scan/ScanReducerTest.kt
