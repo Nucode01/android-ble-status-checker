@@ -47,10 +47,10 @@ import kr.co.nucode.ble_status_checker.ui.theme.rssiColor
  * 기기 상세 화면(design-scope "기기 상세"). 연결 상태 점 + 큰 RSSI 숫자 + 신호 바 + MAC +
  * Connect/Disconnect 버튼 + 에러 배너. 색 + 텍스트 병행(접근성, design-scope §7).
  *
- * 화면 STOP/START 를 [Lifecycle] 로 관찰해 연결은 유지한 채 폴링만 일시정지/재개한다(D4).
+ * 화면 STOP/START 를 [Lifecycle] 로 관찰해 연결은 유지한 채 폴링만 일시정지/재개한다.
  *
  * @param viewModel 생성자 주입 VM(팩토리 배선은 app wave).
- * @param deviceName 스캔 캐시의 이름(D8). null 이면 "(unnamed)".
+ * @param deviceName 스캔 캐시의 이름. null 이면 "(unnamed)".
  * @param mac 식별자(MAC).
  * @param onBack 뒤로가기(nav 배선은 app wave).
  */
@@ -70,9 +70,9 @@ fun DeviceDetailScreen(
     val phySelectable = phySupported &&
         (state is ConnectionState.Idle || state is ConnectionState.Failed)
 
-    // 포그라운드 전용 폴링(D4): ON_STOP → 폴링 일시정지(연결 유지), ON_START → 재개.
+    // 포그라운드 전용 폴링: ON_STOP → 폴링 일시정지(연결 유지), ON_START → 재개.
     val lifecycleOwner = LocalLifecycleOwner.current
-    // viewModel 도 key 로 — VM 교체(stale 인스턴스) 시 observer 재바인딩해 옛 VM 으로 action 전송 방지(C1).
+    // viewModel 도 key 로 — VM 교체(stale 인스턴스) 시 observer 재바인딩해 옛 VM 으로 action 전송 방지.
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {

@@ -35,7 +35,7 @@ import kr.co.nucode.ble_status_checker.ui.theme.MonoFontFamily
 private const val MIN_RSSI_FLOOR = -100
 
 /**
- * 스캔 필터 시트(D2 필터 컨트롤). minRssi / connectableOnly / showInactiveDevices 를 편집해
+ * 스캔 필터 시트. minRssi / connectableOnly / showInactiveDevices 를 편집해
  * [onFilterChange] 로 통지한다. 이름/MAC 검색은 헤더 하단 인라인 텍스트필드로 이관.
  * design-scope 컨트롤 스타일(테두리, 활성 primary).
  */

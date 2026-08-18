@@ -23,18 +23,18 @@ data class DeviceDetailUiState(
 )
 
 /**
- * 기기 상세(연결) 화면 ViewModel(D1, D4).
+ * 기기 상세(연결) 화면 ViewModel.
  *
- * [connectionFactory] 를 **주입**받아 [BleDeviceConnection] 을 생성한다 — 직접 `new` 금지(D1).
+ * [connectionFactory] 를 **주입**받아 [BleDeviceConnection] 을 생성한다 — 직접 `new` 금지.
  * fake 팩토리를 주입하면 콜백→Action 매핑, effect→실제 호출을 단위 테스트로 검증 가능.
  *
  * - [send] 가 순수 [reduceConnection] 으로 연결 상태를 갱신하고 [connectionEffect] 를 실제 Core 호출로 실행한다.
  *   PhySelected/PhyUpdated 는 리듀서가 무시(상태 불변) — PHY 부가 상태만 [uiState] 에서 별도로 갱신한다.
- * - StartConnect/Retry 는 항상 **새 인스턴스**를 만든다(D3): core 는 실패 시 closed=true 라
+ * - StartConnect/Retry 는 항상 **새 인스턴스**를 만든다: core 는 실패 시 closed=true 라
  *   같은 인스턴스를 재connect 하면 콜백이 무시된다. 그래서 재시도도 새로 생성해야 한다.
- * - [onCleared] 정리 순서 고정: stopRssiPolling() → disconnect() → 콜백 null(D4).
+ * - [onCleared] 정리 순서 고정: stopRssiPolling() → disconnect() → 콜백 null.
  * - 백그라운드: Screen 이 ON_STOP→[ConnectionAction.AppStopped], ON_START→[ConnectionAction.AppStarted]
- *   를 보내면 연결은 유지한 채 폴링만 일시정지/재개한다(D4).
+ *   를 보내면 연결은 유지한 채 폴링만 일시정지/재개한다.
  */
 class DeviceDetailViewModel(
     private val device: BluetoothDevice,
@@ -84,15 +84,15 @@ class DeviceDetailViewModel(
     /**
      * 새 [BleDeviceConnection] 을 만들고 콜백을 Action 으로 배선한 뒤 connect(preferredPhy).
      * 기존 인스턴스는 콜백을 떼고 disconnect() 로 확실히 정리한다 — clearCallbacks 만으로는
-     * 이전 인스턴스의 GATT/코루틴 스코프가 살아있을 수 있다(A7, failure#2). disconnect() 가
-     * gatt.close() + scope.cancel() 을 보장한다(재connect 금지, D3).
+     * 이전 인스턴스의 GATT/코루틴 스코프가 살아있을 수 있다. disconnect() 가
+     * gatt.close() + scope.cancel() 을 보장한다(재connect 금지).
      *
      * 새 인스턴스마다 activePhy 를 null 로 초기화(이전 연결의 협상 결과가 새시도로 새지 않게).
      */
     private fun startNewConnection() {
         connection?.let { old ->
             old.clearCallbacks() // 옛 인스턴스 콜백이 이 VM 으로 재진입하지 않도록 먼저 해제
-            old.disconnect()     // A7: gatt close + 인스턴스 scope cancel 보장
+            old.disconnect()     // gatt close + 인스턴스 scope cancel 보장
         }
         _uiState.value = _uiState.value.copy(activePhy = null) // 새 인스턴스 — 협상 결과 초기화
         val preferred = _uiState.value.preferredPhy
@@ -109,7 +109,7 @@ class DeviceDetailViewModel(
 
     override fun onCleared() {
         connection?.let { c ->
-            c.stopRssiPolling() // 순서 고정(D4): 폴링 정지 먼저
+            c.stopRssiPolling() // 순서 고정: 폴링 정지 먼저
             c.disconnect()      // 그다음 disconnect(내부에서 close 는 콜백에서)
             c.clearCallbacks()  // 마지막으로 콜백 null — 정리 중 재진입 차단
         }

@@ -3,7 +3,7 @@ package kr.co.nucode.ble_status_checker.domain
 import android.Manifest
 
 /**
- * SDK 분기 단일 소스(D2). 런타임 권한 요청 대상 목록.
+ * SDK 분기 단일 소스. 런타임 권한 요청 대상 목록.
  *  - sdkInt >= 31 : BLUETOOTH_SCAN + BLUETOOTH_CONNECT
  *  - sdkInt <= 30 : ACCESS_FINE_LOCATION (BLE 스캔 게이트 전용)
  *

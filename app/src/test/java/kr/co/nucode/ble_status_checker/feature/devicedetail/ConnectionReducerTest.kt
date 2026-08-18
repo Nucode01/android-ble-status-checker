@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * ConnectionReducer transition table 게이트(D3). 각 셀 + 재시도 정책 + 늦게 온 콜백 무시 +
+ * ConnectionReducer transition table 게이트. 각 셀 + 재시도 정책 + 늦게 온 콜백 무시 +
  * 백그라운드 폴링 effect 검증.
  */
 class ConnectionReducerTest {
@@ -45,7 +45,7 @@ class ConnectionReducerTest {
 
     // endregion
 
-    // region Connecting — 재시도 정책(D3)
+    // region Connecting — 재시도 정책
 
     @Test
     fun connecting_didConnect_goes_connected_null_and_emits_startPolling() {
@@ -141,7 +141,7 @@ class ConnectionReducerTest {
         val prev = ConnectionState.Connected(-55)
         val next = reduceConnection(prev, ConnectionAction.AppStopped)
 
-        // 백그라운드 진입: 연결은 유지(상태 불변), 폴링만 정지(D4).
+        // 백그라운드 진입: 연결은 유지(상태 불변), 폴링만 정지.
         assertEquals(prev, next)
         assertEquals(ConnectionEffect.StopPolling, effect(ConnectionAction.AppStopped, prev))
     }
@@ -151,7 +151,7 @@ class ConnectionReducerTest {
         val prev = ConnectionState.Connected(-55)
         val next = reduceConnection(prev, ConnectionAction.AppStarted)
 
-        // 포그라운드 복귀: 연결 유지, 폴링 재개(D4).
+        // 포그라운드 복귀: 연결 유지, 폴링 재개.
         assertEquals(prev, next)
         assertEquals(ConnectionEffect.StartPolling, effect(ConnectionAction.AppStarted, prev))
     }

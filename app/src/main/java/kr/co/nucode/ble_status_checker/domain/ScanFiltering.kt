@@ -1,7 +1,7 @@
 package kr.co.nucode.ble_status_checker.domain
 
 /**
- * 발견 기기 목록에 필터를 적용한다(D2). ViewModel/Composable 이 filteredDevices 파생에 사용.
+ * 발견 기기 목록에 필터를 적용한다. ViewModel/Composable 이 filteredDevices 파생에 사용.
  *
  * - nameContains: 이름(displayName) 또는 MAC(id) 부분일치(대소문자 무시). 빈 문자열이면 전체 통과.
  *   displayName 이 null 이어도 id(MAC) 로 매칭될 수 있다(design-scope "filter by name or UUID").

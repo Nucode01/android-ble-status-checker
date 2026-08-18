@@ -3,7 +3,7 @@ package kr.co.nucode.ble_status_checker.feature.devicedetail
 import kr.co.nucode.ble_status_checker.domain.BlePhy
 
 /**
- * 기기 상세(연결) 화면 인텐트(D3). 버튼 탭 / Core 콜백 / 화면 생명주기가 발생시킨다.
+ * 기기 상세(연결) 화면 인텐트. 버튼 탭 / Core 콜백 / 화면 생명주기가 발생시킨다.
  * (state, action) 미정의 조합은 [reduceConnection] 에서 자동 무시된다.
  */
 sealed interface ConnectionAction {
@@ -19,7 +19,7 @@ sealed interface ConnectionAction {
     /** Core onConnected 콜백. */
     data object DidConnect : ConnectionAction
 
-    /** Core onFailedToConnect 콜백. 재시도/실패 결정은 리듀서 몫(D3). */
+    /** Core onFailedToConnect 콜백. 재시도/실패 결정은 리듀서 몫. */
     data class DidFailToConnect(val message: String) : ConnectionAction
 
     /** Core onDisconnected 콜백. */
@@ -28,10 +28,10 @@ sealed interface ConnectionAction {
     /** Core onRssiRead 콜백. Connected 일 때만 색/값 갱신. */
     data class RssiUpdated(val rssi: Int) : ConnectionAction
 
-    /** 화면 백그라운드 이탈(ON_STOP). 연결 유지, 폴링만 일시정지(D4). */
+    /** 화면 백그라운드 이탈(ON_STOP). 연결 유지, 폴링만 일시정지. */
     data object AppStopped : ConnectionAction
 
-    /** 화면 포그라운드 복귀(ON_START). 연결 중이면 폴링 재개(D4). */
+    /** 화면 포그라운드 복귀(ON_START). 연결 중이면 폴링 재개. */
     data object AppStarted : ConnectionAction
 
     /**

@@ -36,7 +36,7 @@ import kr.co.nucode.ble_status_checker.domain.requiredBlePermissions
 import kr.co.nucode.ble_status_checker.ui.theme.BleColors
 
 /**
- * 어댑터 상태 배너(D6). off/권한/위치/미지원 상태를 색 + **텍스트 병행**으로 노출(design-scope 접근성:
+ * 어댑터 상태 배너. off/권한/위치/미지원 상태를 색 + **텍스트 병행**으로 노출(design-scope 접근성:
  * 색만으로 정보 전달 금지). on 이면 배너를 숨긴다.
  *
  * @param onRequestPermissions 앱 wave 가 런타임 권한 런처를 주입할 훅. null 이면 앱 설정 화면으로 폴백.

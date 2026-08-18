@@ -23,13 +23,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * [BleDeviceConnection] 의 android.bluetooth 구현(D1,D4,D5).
+ * [BleDeviceConnection] 의 android.bluetooth 구현.
  * connectGatt(TRANSPORT_LE) + 10초 타임아웃 + RSSI 폴링(콜백 직렬화) + dead-gatt closed 가드.
  *
- * 재시도는 하지 않는다 — status != GATT_SUCCESS 는 실패만 통지하고 재시도는 상위 리듀서 몫(D3).
+ * 재시도는 하지 않는다 — status != GATT_SUCCESS 는 실패만 통지하고 재시도는 상위 리듀서 몫.
  *
  * 동시성: 바인더-스레드 콜백([gattCallback])과 [dispatcher] 코루틴(폴링/타임아웃)이 내부 상태를
- * 공유하므로 크로스-스레드로 보이는 필드는 모두 @Volatile / Atomic 이다(A1).
+ * 공유하므로 크로스-스레드로 보이는 필드는 모두 @Volatile / Atomic 이다.
  */
 class AndroidBleDeviceConnection(
     private val device: BluetoothDevice,
@@ -45,20 +45,20 @@ class AndroidBleDeviceConnection(
 
     private val scope = CoroutineScope(dispatcher + SupervisorJob())
 
-    /** 바인더 콜백에서 쓰고 dispatcher 코루틴에서 읽음 → @Volatile 가시성(A1). */
+    /** 바인더 콜백에서 쓰고 dispatcher 코루틴에서 읽음 → @Volatile 가시성. */
     @Volatile
     private var gatt: BluetoothGatt? = null
 
-    /** dead gatt 재진입 차단(D4). close() 직전 true 로 세팅. */
+    /** dead gatt 재진입 차단. close() 직전 true 로 세팅. */
     @Volatile
     private var closed = false
 
-    /** STATE_CONNECTED 콜백에서 쓰고 타임아웃/에러 경로에서 읽음 → @Volatile(A1). */
+    /** STATE_CONNECTED 콜백에서 쓰고 타임아웃/에러 경로에서 읽음 → @Volatile. */
     @Volatile
     private var connected = false
 
     /**
-     * connect 시도의 결과 확정 가드(A3): 성공(onConnected) 과 실패(timeout/GATT error) 가
+     * connect 시도의 결과 확정 가드: 성공(onConnected) 과 실패(timeout/GATT error) 가
      * 별도 스레드에서 경합해도 **최초 1회만** 확정되게 CAS. timeout↔GATT-error 이중 실패 통지 차단.
      */
     private val connectResolved = AtomicBoolean(false)
@@ -66,12 +66,12 @@ class AndroidBleDeviceConnection(
     private var connectTimeoutJob: Job? = null
     private var rssiPollingJob: Job? = null
 
-    /** RSSI 폴링 직렬화(D5): readRemoteRssi() 후 onReadRemoteRssi 콜백을 이 deferred 로 대기. */
+    /** RSSI 폴링 직렬화: readRemoteRssi() 후 onReadRemoteRssi 콜백을 이 deferred 로 대기. */
     @Volatile
     private var rssiDeferred: CompletableDeferred<Pair<Int, Int>>? = null
 
     /**
-     * RSSI 폴링 세션 세대(A2 재설계 — generation token). start 마다 증가해 세션을 식별하고,
+     * RSSI 폴링 세션 세대(generation token). start 마다 증가해 세션을 식별하고,
      * stop 마다 증가해 진행 중 세션을 무효화한다. 폴링 루프는 시작 시 세대를 캡처하고, 결과를
      * 반영하기 전 `rssiSession == 캡처값` 을 확인 — stop/restart 로 세대가 바뀌면 그 결과를 버린다.
      * count 누적이 없어 고아 카운트(sticky 영구정지)가 생기지 않는다.
@@ -86,7 +86,7 @@ class AndroidBleDeviceConnection(
     @SuppressLint("MissingPermission")
     override fun connect(phy: BlePhy) {
         if (closed) return
-        // A5: 세션 중 권한 회수 시 connectGatt 가 SecurityException → runCatching 으로 실패 라우팅.
+        // 세션 중 권한 회수 시 connectGatt 가 SecurityException → runCatching 으로 실패 라우팅.
         val g = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 // API 26+: 선호 PHY 를 마스크로 지정(연결 시 지정만 — setPreferredPhy 변경은 스코프 밖).
@@ -108,7 +108,7 @@ class AndroidBleDeviceConnection(
             }
         }.getOrNull()
         if (g == null) {
-            // connectGatt 실패(권한 회수/null 반환) → 실패 통지 + 정리(A3,A5).
+            // connectGatt 실패(권한 회수/null 반환) → 실패 통지 + 정리.
             if (connectResolved.compareAndSet(false, true)) {
                 closeGatt()
                 notifyTerminal { onFailedToConnect?.invoke("connect failed") }
@@ -116,7 +116,7 @@ class AndroidBleDeviceConnection(
             return
         }
         gatt = g
-        // 10초 타임아웃 — 콜백이 안 오면 정리하고 실패 통지. 성공/GATT-error 와 경합해도 최초 1회만(A3).
+        // 10초 타임아웃 — 콜백이 안 오면 정리하고 실패 통지. 성공/GATT-error 와 경합해도 최초 1회만.
         connectTimeoutJob = scope.launch {
             delay(CONNECT_TIMEOUT_MS)
             if (connectResolved.compareAndSet(false, true)) {
@@ -132,13 +132,13 @@ class AndroidBleDeviceConnection(
         connectTimeoutJob?.cancel()
         val g = gatt
         if (g == null) {
-            // 이미 닫혔거나 연결 전 — 남은 코루틴 정리(A7).
+            // 이미 닫혔거나 연결 전 — 남은 코루틴 정리.
             disposeScope()
             return
         }
         // disconnect → onConnectionStateChange(STATE_DISCONNECTED) 에서 close.
         runCatching { g.disconnect() }
-        // A4: STATE_DISCONNECTED 콜백 유실 시 gatt.close() 영구 미호출(GATT 클라이언트 누수) 방지 —
+        // STATE_DISCONNECTED 콜백 유실 시 gatt.close() 영구 미호출(GATT 클라이언트 누수) 방지 —
         // bounded timeout 후 미도착이면 강제 close + 끊김 통지.
         scope.launch {
             delay(CONNECT_TIMEOUT_MS)
@@ -153,9 +153,9 @@ class AndroidBleDeviceConnection(
     override fun startRssiPolling() {
         if (closed) return
         if (rssiPollingJob?.isActive == true) return
-        val session = ++rssiSession // 이 폴링 세션 세대(A2)
+        val session = ++rssiSession // 이 폴링 세션 세대
         rssiPollingJob = scope.launch {
-            // GATT 커맨드 직렬화(HIGH fix): readRemoteRssi 전에 PHY 를 같은 코루틴에서 1회 조회 —
+            // GATT 커맨드 직렬화: readRemoteRssi 전에 PHY 를 같은 코루틴에서 1회 조회 —
             // readPhy/readRemoteRssi 가 별도 경로에서 동시에 아웃스탠딩되어 슬롯 충돌하는 것을 방지.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val g = gatt
@@ -174,7 +174,7 @@ class AndroidBleDeviceConnection(
                 val g = gatt ?: break
                 val deferred = CompletableDeferred<Pair<Int, Int>>()
                 rssiDeferred = deferred
-                // A5: 권한 회수 시 readRemoteRssi 가 SecurityException → getOrDefault(false) 로 안전 종료.
+                // 권한 회수 시 readRemoteRssi 가 SecurityException → getOrDefault(false) 로 안전 종료.
                 val started = runCatching { g.readRemoteRssi() }.getOrDefault(false)
                 if (!started) {
                     rssiDeferred = null
@@ -183,23 +183,23 @@ class AndroidBleDeviceConnection(
                 // 콜백 도착까지 대기(고정 간격 아님). 방어적 타임아웃으로 무한 대기 차단.
                 val result = withTimeoutOrNull(RSSI_CALLBACK_TIMEOUT_MS) { deferred.await() }
                 rssiDeferred = null
-                // stop/restart 로 세대가 바뀌었으면 이 결과는 무효(오염 방지) — 반영 없이 종료(A2).
+                // stop/restart 로 세대가 바뀌었으면 이 결과는 무효(오염 방지) — 반영 없이 종료.
                 if (rssiSession != session) break
                 if (result != null) {
                     val (rssi, status) = result
                     if (status == BluetoothGatt.GATT_SUCCESS && rssi != 127) {
-                        onRssiRead?.invoke(rssi) // 이미 dispatcher 스코프 내부 → 마샬링 완료.
+                        onRssiRead?.invoke(rssi) // 이미 dispatcher 스코프 내부 → 메인 스레드로 넘어온 상태.
                     }
                 }
                 // 타임아웃(result==null)이어도 폴링을 끝내지 않고 다음 주기 재시도 —
-                // 콜백 일시 유실이 폴링 영구 정지로 이어지지 않게(failure#1 개선).
-                delay(RSSI_POLL_INTERVAL_MS) // 콜백 도착 후 1초(D5)
+                // 콜백 일시 유실이 폴링 영구 정지로 이어지지 않게.
+                delay(RSSI_POLL_INTERVAL_MS) // 콜백 도착 후 1초
             }
         }
     }
 
     override fun stopRssiPolling() {
-        // A2: 세대를 올려 진행 중 루프의 결과를 무효화(다음 콜백이 새 세션을 오염시키지 않음).
+        // 세대를 올려 진행 중 루프의 결과를 무효화(다음 콜백이 새 세션을 오염시키지 않음).
         rssiSession++
         rssiPollingJob?.cancel()
         rssiPollingJob = null
@@ -211,35 +211,35 @@ class AndroidBleDeviceConnection(
 
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
-        closed = true // close() 직전 closed=true (D4)
-        // A5: close 는 권한 회수 상태에서도 반드시 실행돼야 하므로 runCatching 으로 보호.
+        closed = true // close() 직전 closed=true 
+        // close 는 권한 회수 상태에서도 반드시 실행돼야 하므로 runCatching 으로 보호.
         runCatching { gatt?.close() }
         gatt = null
     }
 
     /**
-     * 마샬링된 종료 콜백을 전달한 뒤 이 인스턴스의 스코프를 정리(A7). 콜백 전달 완료 후 취소하므로
+     * dispatcher 로 넘긴 종료 콜백을 전달한 뒤 이 인스턴스의 스코프를 정리. 콜백 전달 완료 후 취소하므로
      * 통지가 유실되지 않는다. 이후 폴링/타임아웃 잔여 잡도 함께 취소돼 버려진 인스턴스가 누수되지 않는다.
      */
     private fun notifyTerminal(deliver: () -> Unit) {
         scope.launch { deliver() }.invokeOnCompletion { disposeScope() }
     }
 
-    /** 이 인스턴스의 모든 코루틴 정리(A7). idempotent — 정상 동작 중엔 종료/실패 경로에서만 호출. */
+    /** 이 인스턴스의 모든 코루틴 정리. idempotent — 정상 동작 중엔 종료/실패 경로에서만 호출. */
     private fun disposeScope() {
         scope.cancel()
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
-        // readPhy() 는 BLUETOOTH_CONNECT 필요 — runCatching 으로 SecurityException 방어(A5)하므로 억제.
+        // readPhy() 는 BLUETOOTH_CONNECT 필요 — runCatching 으로 SecurityException 방어하므로 억제.
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
-            if (closed) return // dead gatt 재진입 차단(D4)
+            if (closed) return // dead gatt 재진입 차단
 
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 if (!connected) {
-                    // 연결 단계 실패(Status 133/GATT_ERROR 포함): 재시도 안 하고 실패만 통지(D3).
-                    // connect 타임아웃과 경합해도 CAS 로 최초 1회만(A3).
+                    // 연결 단계 실패(Status 133/GATT_ERROR 포함): 재시도 안 하고 실패만 통지.
+                    // connect 타임아웃과 경합해도 CAS 로 최초 1회만.
                     if (connectResolved.compareAndSet(false, true)) {
                         connectTimeoutJob?.cancel()
                         closeGatt()
@@ -255,7 +255,7 @@ class AndroidBleDeviceConnection(
 
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> {
-                    // 타임아웃과 경합 — CAS 로 최초 1회만 성공 확정(A3).
+                    // 타임아웃과 경합 — CAS 로 최초 1회만 성공 확정.
                     if (connectResolved.compareAndSet(false, true)) {
                         connected = true
                         connectTimeoutJob?.cancel()
@@ -277,20 +277,20 @@ class AndroidBleDeviceConnection(
         override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
             if (closed) return
             // 현재 대기 중인 deferred 를 완료(volatile 읽기, complete 는 thread-safe·멱등).
-            // stale/무효 세션 판정은 폴링 루프의 rssiSession 비교가 담당(A2) — 여기선 카운팅하지 않는다.
+            // stale/무효 세션 판정은 폴링 루프의 rssiSession 비교가 담당 — 여기선 카운팅하지 않는다.
             rssiDeferred?.complete(rssi to status)
         }
 
         override fun onPhyUpdate(g: BluetoothGatt, txPhy: Int, rxPhy: Int, status: Int) {
-            if (closed) return // dead gatt 재진입 차단(D4)
+            if (closed) return // dead gatt 재진입 차단
             // 이 콜백은 API 26+ 에서만 발생하지만 lint(NewApi) 만족 위해 SDK 가드도 둔다.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) dispatchPhy(txPhy, status)
         }
 
         override fun onPhyRead(g: BluetoothGatt, txPhy: Int, rxPhy: Int, status: Int) {
-            if (closed) return // dead gatt 재진입 차단(D4)
-            // readPhy() 요청의 응답 — 폴링 코루틴이 직렬 대기 중이므로 deferred 로만 전달(HIGH fix).
-            // dispatchPhy(마샬링·정규화)는 폴링 루프가 결과를 받아 수행한다.
+            if (closed) return // dead gatt 재진입 차단
+            // readPhy() 요청의 응답 — 폴링 코루틴이 직렬 대기 중이므로 deferred 로만 전달.
+            // dispatchPhy(스레드 전환·정규화)는 폴링 루프가 결과를 받아 수행한다.
             phyDeferred?.complete(txPhy to status)
         }
     }
@@ -305,7 +305,7 @@ class AndroidBleDeviceConnection(
 
     /**
      * onPhyUpdate/onPhyRead 공통 처리(바인더 스레드). status==GATT_SUCCESS 일 때 txPhy 를
-     * BlePhy 로 정규화한 뒤 **dispatcher 로 마샬링**해 통지한다(A1/D5 — 바인더 스레드 직접 람다 호출 금지).
+     * BlePhy 로 정규화한 뒤 **dispatcher 스레드로 넘겨** 통지한다(바인더 스레드에서 직접 람다 호출 금지).
      *
      * txPhy 만 사용 — 표시 대상은 단일 PHY 라벨이고 대칭 연결에선 tx/rx PHY 가 통상 동일하다.
      * 정규화 불가(알 수 없는 값)면 통지하지 않는다.

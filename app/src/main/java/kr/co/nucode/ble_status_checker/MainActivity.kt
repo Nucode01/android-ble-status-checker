@@ -42,11 +42,11 @@ import kr.co.nucode.ble_status_checker.feature.scan.ScanViewModel
 import kr.co.nucode.ble_status_checker.ui.theme.Ble_status_checkerTheme
 
 /**
- * 앱 진입점 + 최종 배선(D1, D2, D7).
+ * 앱 진입점 + 최종 배선.
  * - [BleAppContainer] 로 단일 [BleCentral] + connectionFactory 를 Activity 스코프로 소유
  *   (구성 변경 생존, 종료 시 dispose).
- * - NavHost: scan → deviceDetail/{mac}?name={name}. MAC 캐시 조회 + 이름 캐시 전달(D8).
- * - 런타임 권한 런처(D2) + onResume 권한 재검증(D7).
+ * - NavHost: scan → deviceDetail/{mac}?name={name}. MAC 캐시 조회 + 이름 캐시 전달.
+ * - 런타임 권한 런처 + onResume 권한 재검증.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,7 +96,7 @@ private fun BleApp() {
         factory = viewModelFactory { initializer { BleAppContainer(appContext) } },
     )
 
-    // D2: 런타임 권한 런처. 결과 후 central.start() 재호출 → currentAdapterState() 재통지로
+    // 런타임 권한 런처. 결과 후 central.start() 재호출 → currentAdapterState() 재통지로
     // 어댑터 상태(unauthorized→on) 재합성이 ScanViewModel 리듀서로 전파된다.
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -104,7 +104,7 @@ private fun BleApp() {
         container.central.start()
     }
 
-    // D7: onResume 권한 재검증 — 세션 중 설정에서 권한 회수/부여를 반영.
+    // onResume 권한 재검증 — 세션 중 설정에서 권한 회수/부여를 반영.
     // start() 는 idempotent(수신자 등록 가드) + currentAdapterState() 재통지.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, container) {
@@ -125,7 +125,7 @@ private fun BleApp() {
             ScanListScreen(
                 viewModel = scanVm,
                 onDeviceClick = { mac ->
-                    // D8: 스캔 state 의 displayName 캐시를 함께 전달(DeviceDetail 은 재조회 안 함).
+                    // 스캔 state 의 displayName 캐시를 함께 전달(DeviceDetail 은 재조회 안 함).
                     val name = scanVm.state.value.devices.firstOrNull { it.id == mac }?.displayName
                     navController.navigate(
                         "deviceDetail/${Uri.encode(mac)}?$ARG_NAME=${Uri.encode(name ?: "")}",

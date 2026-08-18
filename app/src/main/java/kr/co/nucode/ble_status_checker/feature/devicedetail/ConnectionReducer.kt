@@ -3,10 +3,10 @@ package kr.co.nucode.ble_status_checker.feature.devicedetail
 import kr.co.nucode.ble_status_checker.domain.ConnectionState
 
 /**
- * 연결 리듀서가 유발하는 부수효과(D3). [DeviceDetailViewModel] 이 실제 Core 호출로 실행한다.
+ * 연결 리듀서가 유발하는 부수효과. [DeviceDetailViewModel] 이 실제 Core 호출로 실행한다.
  *  - StartConnect / Retry : connectionFactory 로 **새** BleDeviceConnection 생성 후 connect().
  *  - Disconnect           : connection.disconnect()(내부에서 폴링도 정지).
- *  - StartPolling / StopPolling : RSSI 폴링 on/off(백그라운드 일시정지 포함, D4).
+ *  - StartPolling / StopPolling : RSSI 폴링 on/off(백그라운드 일시정지 포함).
  */
 sealed interface ConnectionEffect {
     data object StartConnect : ConnectionEffect
@@ -17,7 +17,7 @@ sealed interface ConnectionEffect {
 }
 
 /**
- * 순수 리듀서(D3, plan transition table). when 만으로 (state, action) 전이. 미정의 조합은 상태 그대로(자동 무시).
+ * 순수 리듀서. when 만으로 (state, action) 전이. 미정의 조합은 상태 그대로(자동 무시).
  *
  * | State \ Action | ConnectTapped | DisconnectTapped | RetryTapped | DidConnect | DidFail | DidDisconnect | RssiUpdated |
  * |---|---|---|---|---|---|---|---|
@@ -63,8 +63,8 @@ fun reduceConnection(state: ConnectionState, action: ConnectionAction): Connecti
 }
 
 /**
- * 전이/액션 기반 효과 계산(D3). 대부분 전이 기반이지만 AppStopped/AppStarted 는 상태를 안 바꾸므로
- * 액션 기반으로 폴링 effect 를 낸다(D4 백그라운드 일시정지).
+ * 전이/액션 기반 효과 계산. 대부분 전이 기반이지만 AppStopped/AppStarted 는 상태를 안 바꾸므로
+ * 액션 기반으로 폴링 effect 를 낸다(백그라운드 일시정지).
  *
  * - Idle→Connecting  : StartConnect (새 인스턴스)
  * - Failed→Connecting: StartConnect (재연결, 새 인스턴스)
@@ -92,5 +92,5 @@ fun connectionEffect(
     else -> null
 }
 
-/** 재시도 캡(D3): attempt 1,2 까지 재시도, 그 이상은 Failed. */
+/** 재시도 캡: attempt 1,2 까지 재시도, 그 이상은 Failed. */
 private const val MAX_ATTEMPTS = 2

@@ -1,7 +1,7 @@
 package kr.co.nucode.ble_status_checker.domain
 
 /**
- * 세 소스(어댑터 존재/권한/위치서비스/on-off)를 하나의 어댑터 상태로 합성한다(D2).
+ * 세 소스(어댑터 존재/권한/위치서비스/on-off)를 하나의 어댑터 상태로 합성한다.
  *
  * 우선순위(첫 true 반환):
  *  1. !exists      -> unsupported
