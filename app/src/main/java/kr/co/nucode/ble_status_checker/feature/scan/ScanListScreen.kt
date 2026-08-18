@@ -65,17 +65,16 @@ import kr.co.nucode.ble_status_checker.ui.theme.MonoFontFamily
 import kr.co.nucode.ble_status_checker.ui.theme.rssiColor
 
 /**
- * 스캔(Devices) 화면. 순서는 배너 → 헤더 → 검색 → 리스트. 헤더 하단에 이름+MAC 검색 텍스트필드를
- * 둔다(Android 고유 — design-scope "filter by name or UUID"; iOS 는 필터 시트로만, 여기선 인라인).
- * RSSI/연결가능/비활성 표시 필터는 헤더의 아이콘 버튼(iOS 툴바 아이콘 대응)이 여는 시트에서 조정한다.
- * 화면 STOP/START 를 [Lifecycle] 로 관찰해 포그라운드 전용 스캔을 배선한다.
+ * 스캔(Devices) 화면. 순서는 배너 → 헤더 → 검색 → 스캔 실패 문구 → 리스트. 헤더 하단에 이름+MAC
+ * 검색 텍스트필드를 두고, 서비스 UUID/RSSI/연결가능/비활성 표시 필터는 헤더의 아이콘 버튼이 여는
+ * 시트에서 조정한다. 화면 STOP/START 를 [Lifecycle] 로 관찰해 포그라운드 전용 스캔을 배선한다.
  *
  * staleness([DiscoveredDevice.isStale])는 경과 시간 함수라 상태 변화만으로는 갱신되지 않는다 —
- * iOS TimelineView(.periodic, by:1) 대응으로 1초 틱([produceState])을 돌려 filteredDevices/디밍을 재평가한다.
+ * 1초 틱([produceState])을 돌려 filteredDevices/디밍을 재평가한다.
  *
- * @param viewModel 생성자 주입 VM(팩토리 배선은 app wave).
- * @param onDeviceClick 카드 탭 → nav(배선은 app wave). MAC(id) 전달.
- * @param onRequestPermissions unauthorized 배너의 권한 요청 훅. app wave 가 런타임 권한 런처를 주입.
+ * @param viewModel 생성자 주입 VM(팩토리 배선은 MainActivity).
+ * @param onDeviceClick 카드 탭 → nav(배선은 MainActivity). MAC(id) 전달.
+ * @param onRequestPermissions unauthorized 배너의 권한 요청 훅. MainActivity 가 런타임 권한 런처를 주입.
  *   null 이면 배너가 앱 설정 화면으로 폴백한다.
  */
 @Composable
@@ -102,8 +101,7 @@ fun ScanListScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // iOS TimelineView(.periodic by:1) 대응 — 1초마다 now 갱신해 stale 필터/디밍을 재평가.
-    // produceState 의 코루틴은 컴포지션 이탈 시 취소되어 누수 없음.
+    // 1초마다 now 갱신해 stale 필터/디밍을 재평가. produceState 의 코루틴은 컴포지션 이탈 시 취소되어 누수 없음.
     val now by produceState(initialValue = System.currentTimeMillis()) {
         while (true) {
             value = System.currentTimeMillis()
@@ -126,7 +124,7 @@ fun ScanListScreen(
             .statusBarsPadding()
             .padding(horizontal = 16.dp),
     ) {
-        // iOS 순서: 배너 → 헤더 → 리스트. 어댑터 off/미승인 등에서만 노출.
+        // 배너는 어댑터 off/미승인 등에서만 노출.
         if (state.adapterState != BluetoothAdapterState.on) {
             Spacer(Modifier.size(12.dp))
             AdapterStatusBanner(
@@ -162,7 +160,7 @@ fun ScanListScreen(
         Spacer(Modifier.size(12.dp))
 
         if (filteredDevices.isEmpty()) {
-            // iOS emptyState: 실제 스캔 중이면 "Searching…", 아니면 "No devices found".
+            // 실제 스캔 중이면 "Searching…", 아니면 "No devices found".
             EmptyState(
                 isScanning = state.isScanning,
                 modifier = Modifier
@@ -224,16 +222,16 @@ private fun ScanHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            // iOS 툴바의 필터 아이콘 대응 — 헤더에 얹는다(TopAppBar 신설 대신).
+            // 필터 아이콘은 TopAppBar 를 신설하는 대신 헤더에 얹는다.
             FilterIconButton(onClick = onFilterClick)
-            // 별도 "scanning" 점 인디케이터 없음 — 캡슐 버튼이 상태를 겸한다(iOS 정합).
+            // 별도 "scanning" 점 인디케이터 없음 — 캡슐 버튼이 상태를 겸한다.
             ScanToggleButton(userScanEnabled = userScanEnabled, onClick = onToggleScan)
         }
     }
 }
 
 /**
- * 헤더 하단 검색 필드(design-scope "filter by name or UUID"). 이름 또는 MAC 부분일치를
+ * 헤더 하단 검색 필드. 이름 또는 MAC 부분일치를
  * [applyScanFilter] 가 처리하며, 여기선 filter.nameContains 문자열만 편집한다.
  * BgSurface 표면 + Border 테두리로 BgBase 배경 위에서 구분되게 한다(카드와 동일 표면 계열).
  */
@@ -298,9 +296,9 @@ private fun searchFieldColors() = TextFieldDefaults.colors(
 )
 
 /**
- * iOS scanToggleButton 정합 캡슐 버튼. 라벨/스타일은 사용자 의도(userScanEnabled)를 따른다 —
- * iOS 의 state.isScanning 은 "명시 의도" 플래그로, Android 에서는 userScanEnabled 가 그 대응이다
- * (isScanning 은 어댑터/포그라운드로 게이트된 실제 스캔 여부라 버튼 토글의 소스로는 부적합).
+ * 캡슐형 스캔 토글 버튼. 라벨/스타일은 사용자 의도(userScanEnabled)를 따른다 — isScanning 은
+ * 어댑터/포그라운드로 게이트된 실제 스캔 여부라, 버튼이 그걸 따르면 어댑터 off 등에서
+ * 토글이 눌리지 않은 것처럼 보인다.
  *  - 켜짐: primary 배경 + bgBase 텍스트, "Stop" + stop(사각) 글리프, 테두리 없음.
  *  - 꺼짐: bgBase 배경 + primary 테두리/텍스트, "Scan" + play(삼각) 글리프.
  */
@@ -357,7 +355,7 @@ private fun ScanGlyph(isStop: Boolean, color: Color) {
     }
 }
 
-/** iOS "line.3.horizontal.decrease" 대응 — 폭이 줄어드는 3선 필터 글리프(Canvas 직접 그림). */
+/** 폭이 줄어드는 3선 필터 글리프 — material-icons 의존 회피(Canvas 직접 그림). */
 @Composable
 private fun FilterIconButton(onClick: () -> Unit) {
     val filterCd = stringResource(R.string.scan_filter_cd)
@@ -409,9 +407,9 @@ private fun EmptyState(isScanning: Boolean, modifier: Modifier = Modifier) {
 }
 
 /**
- * 단일 발견 기기 카드(iOS DeviceRow 정합). 이름/식별자 좌측, RSSI 우측.
+ * 단일 발견 기기 카드. 이름/식별자 좌측, RSSI 우측.
  * [isStale] 이면 opacity 0.5 + 이름/RSSI 색을 textMuted 로 디밍한다 — 단, 카드는 여전히 탭 가능
- * (stale 판정은 오탐 가능성이 있고 기저 기기 참조는 유효, iOS DeviceRow 주석).
+ * (stale 판정은 오탐 가능성이 있고 기저 기기 참조는 유효하므로).
  */
 @Composable
 private fun DeviceCard(

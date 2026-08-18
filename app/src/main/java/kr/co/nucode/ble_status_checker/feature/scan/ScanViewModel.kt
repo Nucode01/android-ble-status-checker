@@ -10,12 +10,12 @@ import kr.co.nucode.ble_status_checker.domain.applyScanFilter
 
 /**
  * 스캔 화면 ViewModel. [BleCentral] 을 **생성자 주입**받아 fake 로 테스트 가능하게 한다.
- * (viewModel() 팩토리 배선은 app wave.)
+ * (viewModel() 팩토리 배선은 MainActivity.)
  *
  * - [send] 가 순수 [reduceScan] 로 상태를 갱신하고 [scanEffect] 를 실제 Core 호출로 실행한다.
  * - [filteredDevices] 는 상태 필드가 아니라 [applyScanFilter] 파생. staleness 는 시간 함수라
  *   상태만으로는 갱신되지 않으므로 `nowMillis` 를 인자로 받고, 호출부(Composable)가 주기적으로
- *   재평가한다(iOS ScanViewModel.filteredDevices(now:) 이식).
+ *   재평가한다.
  * - [onCleared] 에서 stopScan + 콜백 null. central.dispose() 는 하지 않는다 — 공유 소유물.
  */
 class ScanViewModel(

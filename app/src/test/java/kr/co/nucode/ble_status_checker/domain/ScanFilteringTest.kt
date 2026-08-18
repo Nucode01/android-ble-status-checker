@@ -175,7 +175,7 @@ class ScanFilteringTest {
         assertEquals(emptyList<String>(), result.map { it.id })
     }
 
-    // region staleness (iOS ScanFilter.showInactiveDevices 정합)
+    // region staleness
 
     @Test
     fun stale_device_hidden_by_default() {

@@ -92,5 +92,5 @@ fun connectionEffect(
     else -> null
 }
 
-/** 재시도 캡: attempt 1,2 까지 재시도, 그 이상은 Failed. */
+/** 시도 횟수 캡: 최초 1회 + 재시도 1회(attempt 2)까지. attempt 2 실패는 Failed. */
 private const val MAX_ATTEMPTS = 2

@@ -67,7 +67,8 @@ class MainActivity : ComponentActivity() {
  * 앱 종료 시 [onCleared] 에서 dispose 된다. central 의 생명주기(dispose)는 이 컨테이너가 단독 소유 —
  * nav 스코프의 ScanViewModel 은 stopScan/콜백 해제만 하고 공유 central 을 dispose 하지 않는다.
  *
- * central.start()/stopScan()/콜백 배선은 ScanViewModel 이 단독 소유 — 여기서는 만들기만 한다.
+ * 스캔 시작/정지와 콜백 배선은 ScanViewModel 담당. MainActivity 는 권한 결과/onResume 에서
+ * central.start() 를 다시 불러 어댑터 상태만 재통지한다(start 는 idempotent — 중복 호출 무해).
  */
 class BleAppContainer(context: Context) : ViewModel() {
     private val appContext = context.applicationContext
@@ -157,7 +158,7 @@ private fun BleApp() {
             val device = remember(mac) { container.central.deviceFor(mac) }
 
             if (device == null) {
-                // 캐시 소실 + fallback 실패(빈 MAC 등) → 뒤로.
+                // getRemoteDevice 폴백까지 실패하는 건 사실상 잘못된 MAC 형식(빈 문자열 등)뿐 → 뒤로.
                 LaunchedEffect(mac) { navController.popBackStack() }
             } else {
                 val detailVm: DeviceDetailViewModel = viewModel(

@@ -5,8 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [DiscoveredDevice.isStale] 순수 로직 검증(iOS DiscoveredDevice.isStale(asOf:) 이식).
- * 임계값은 [DiscoveredDevice.STALE_THRESHOLD_MILLIS](iOS staleThreshold 10s 대응).
+ * [DiscoveredDevice.isStale] 순수 로직 검증. 임계값은 [DiscoveredDevice.STALE_THRESHOLD_MILLIS].
  */
 class DiscoveredDeviceTest {
 
@@ -26,7 +25,7 @@ class DiscoveredDeviceTest {
 
     @Test
     fun exactly_at_threshold_is_not_stale() {
-        // iOS: now - lastSeen > threshold (엄격 초과). 정확히 임계값이면 아직 아님.
+        // now - lastSeen > threshold (엄격 초과) — 정확히 임계값이면 아직 아님.
         val d = device(lastSeen = 1_000L)
         assertFalse(d.isStale(nowMillis = 1_000L + DiscoveredDevice.STALE_THRESHOLD_MILLIS))
     }

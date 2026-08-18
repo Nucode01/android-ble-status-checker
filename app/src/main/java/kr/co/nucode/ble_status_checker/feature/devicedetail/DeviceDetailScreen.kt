@@ -44,15 +44,15 @@ import kr.co.nucode.ble_status_checker.ui.theme.MonoFontFamily
 import kr.co.nucode.ble_status_checker.ui.theme.rssiColor
 
 /**
- * 기기 상세 화면(design-scope "기기 상세"). 연결 상태 점 + 큰 RSSI 숫자 + 신호 바 + MAC +
- * Connect/Disconnect 버튼 + 에러 배너. 색 + 텍스트 병행(접근성, design-scope §7).
+ * 기기 상세 화면. 연결 상태 점 + 큰 RSSI 숫자 + 신호 바 + MAC + 협상 PHY 라벨 + PHY 선택 +
+ * Connect/Disconnect 버튼 + 에러 배너. 상태는 색 + 텍스트 병행(접근성).
  *
  * 화면 STOP/START 를 [Lifecycle] 로 관찰해 연결은 유지한 채 폴링만 일시정지/재개한다.
  *
- * @param viewModel 생성자 주입 VM(팩토리 배선은 app wave).
+ * @param viewModel 생성자 주입 VM(팩토리 배선은 MainActivity).
  * @param deviceName 스캔 캐시의 이름. null 이면 "(unnamed)".
  * @param mac 식별자(MAC).
- * @param onBack 뒤로가기(nav 배선은 app wave).
+ * @param onBack 뒤로가기(nav 배선은 MainActivity).
  */
 @Composable
 fun DeviceDetailScreen(
@@ -111,7 +111,7 @@ fun DeviceDetailScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // iOS 본문 VStack(spacing: 16): RSSI → 신호 바 → 식별자.
+            // 본문: RSSI → 신호 바 → 식별자, 16dp 간격.
             RssiReadout(state = state)
 
             Spacer(Modifier.height(16.dp))
@@ -175,7 +175,7 @@ private fun ActivePhyReadout(state: ConnectionState, activePhy: BlePhy?) {
 /**
  * 연결 PHY 선택 세그먼트(1M/2M/Coded). [enabled] 일 때만(Idle/Failed + API 26+) 선택 가능,
  * 연결 중/연결됨엔 비활성(연결 시 지정만). [supported] 가 false(API 26 미만)면 힌트 표시.
- * 활성 선택은 primary 테두리 + 텍스트 마커(● )로 색+텍스트 병행(접근성, design-scope §7).
+ * 활성 선택은 primary 테두리 + 텍스트 마커(● )로 색+텍스트 병행(접근성).
  */
 @Composable
 private fun PhySelector(
@@ -238,7 +238,7 @@ private fun PhyChip(
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        // 색만으로 정보 전달 금지 — 활성 선택에 텍스트 마커 병행(design-scope §7).
+        // 색만으로 정보 전달 금지 — 활성 선택에 텍스트 마커 병행.
         Text(
             text = if (active) "● $label" else label,
             color = textColor,
@@ -282,8 +282,7 @@ private fun DetailHeader(
                 fontWeight = FontWeight.Medium,
                 fontSize = 20.sp,
             )
-            // iOS statusRow: 8px 점 + statusLabel. (iOS 는 상단 배치·기기명 navigationTitle,
-            // Android 는 커스텀 헤더라 기기명 아래 한 줄로 둔다.)
+            // 상태 표시: 8dp 점 + 라벨을 기기명 아래 한 줄로.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -305,7 +304,7 @@ private fun DetailHeader(
 private data class StatusDescriptor(val color: Color, @StringRes val labelRes: Int)
 
 /**
- * 상태 점 색 + 라벨(색만으로 정보 전달 금지 — design-scope §7). 라벨/색은 iOS statusLabel/statusColor 그대로:
+ * 상태 점 색 + 라벨(색만으로 정보 전달 금지):
  * Connected=Ok, Connecting/Disconnecting=Warn, Failed=Error, Idle=Muted.
  */
 private fun ConnectionState.statusDescriptor(): StatusDescriptor = when (this) {
@@ -387,7 +386,7 @@ private fun ErrorBanner(message: String) {
     )
 }
 
-/** 화면당 primary 버튼 하나(design-scope §5): 상태에 따라 라벨/동작/활성 전환. */
+/** 화면당 primary 버튼 하나: 상태에 따라 라벨/동작/활성 전환. */
 @Composable
 private fun ConnectButton(
     state: ConnectionState,
@@ -420,8 +419,8 @@ private data class ButtonSpec(@StringRes val labelRes: Int, val enabled: Boolean
 // endregion
 
 /**
- * RSSI → 신호 바 채움 단계(1..5). design-scope 임계값(-60/-80)을 5단계로 세분:
- *  -50↑=5, -60↑=4, -70↑=3, -80↑=2, 그 이하=1. (실기기 튜닝 대상 — plan 미검증 가정.)
+ * RSSI → 신호 바 채움 단계(1..5). 표시 임계값(-60/-80)을 5단계로 세분:
+ *  -50↑=5, -60↑=4, -70↑=3, -80↑=2, 그 이하=1. (실기기에서 튜닝할 값.)
  */
 private fun rssiBars(rssi: Int): Int = when {
     rssi >= -50 -> 5

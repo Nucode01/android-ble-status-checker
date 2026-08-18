@@ -5,7 +5,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
 /**
- * 다크 강제(CLAUDE.md). 라이트/dynamicColor 미정의. design-scope 토큰을 Material3 스킴에 매핑.
+ * 다크 전용 테마. 라이트/dynamicColor 미정의. [BleColors] 토큰을 Material3 스킴에 매핑.
  */
 private val BleDarkColorScheme = darkColorScheme(
     primary = BleColors.Primary,

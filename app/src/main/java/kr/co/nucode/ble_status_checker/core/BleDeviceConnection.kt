@@ -19,7 +19,7 @@ interface BleDeviceConnection {
 
     /**
      * 연결 시작. [phy] 로 선호 PHY 지정(API 26+에서만 유효, 24~25 는 무시).
-     * 기본값 LE_1M 으로 기존 호출부 후방호환.
+     * 기본값 LE_1M — 모든 BLE 기기가 지원하는 기본 PHY.
      */
     fun connect(phy: BlePhy = BlePhy.LE_1M)
     fun disconnect()

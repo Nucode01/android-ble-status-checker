@@ -35,9 +35,8 @@ import kr.co.nucode.ble_status_checker.ui.theme.MonoFontFamily
 private const val MIN_RSSI_FLOOR = -100
 
 /**
- * 스캔 필터 시트. minRssi / connectableOnly / showInactiveDevices 를 편집해
- * [onFilterChange] 로 통지한다. 이름/MAC 검색은 헤더 하단 인라인 텍스트필드로 이관.
- * design-scope 컨트롤 스타일(테두리, 활성 primary).
+ * 스캔 필터 시트. serviceUuidContains / minRssi / connectableOnly / showInactiveDevices 를 편집해
+ * [onFilterChange] 로 통지한다. 이름/MAC 검색은 헤더 하단 인라인 텍스트필드로 이관(중복 방지).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,8 +67,6 @@ fun ScanFilterSheet(
                 fontWeight = FontWeight.Medium,
                 fontSize = 18.sp,
             )
-
-            // 이름/MAC 검색은 헤더 하단 인라인 텍스트필드로 이관(중복 방지). 시트엔 서비스 UUID/RSSI/연결가능/비활성.
 
             // 서비스 UUID(광고 패킷). "180d" 같은 부분 문자열로도 매칭.
             val uuidCd = stringResource(R.string.filter_service_uuid_cd)
@@ -141,7 +138,7 @@ fun ScanFilterSheet(
                 )
             }
 
-            // 비활성(stale) 기기 표시(iOS ScanFilter.showInactiveDevices 정합).
+            // 비활성(stale) 기기 표시.
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

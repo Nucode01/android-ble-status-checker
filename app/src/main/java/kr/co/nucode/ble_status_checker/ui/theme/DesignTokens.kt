@@ -3,7 +3,7 @@ package kr.co.nucode.ble_status_checker.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /**
- * 디자인 SSOT(docs/design-scope.md "색상 토큰"). 다크 딥 블루그레이 팔레트.
+ * 색상 토큰의 단일 정의처. 다크 딥 블루그레이 팔레트.
  */
 object BleColors {
     val BgBase = Color(0xFF12161A)
@@ -19,7 +19,7 @@ object BleColors {
 }
 
 /**
- * RSSI(dBm) -> 신호 등급 색(docs/design-scope.md "RSSI 임계값").
+ * RSSI(dBm) -> 신호 등급 색.
  *  - 강함  -30 ~ -60 : StatusOk
  *  - 중간  -61 ~ -80 : StatusWarn
  *  - 약함  -81 이하   : StatusError

@@ -59,7 +59,8 @@ class AndroidBleDeviceConnection(
 
     /**
      * connect 시도의 결과 확정 가드: 성공(onConnected) 과 실패(timeout/GATT error) 가
-     * 별도 스레드에서 경합해도 **최초 1회만** 확정되게 CAS. timeout↔GATT-error 이중 실패 통지 차단.
+     * 별도 스레드에서 경합해도 **최초 1회만** 확정되게 CAS(compareAndSet — 원자적 비교 후 교체).
+     * timeout↔GATT-error 이중 실패 통지 차단.
      */
     private val connectResolved = AtomicBoolean(false)
 
@@ -74,7 +75,6 @@ class AndroidBleDeviceConnection(
      * RSSI 폴링 세션 세대(generation token). start 마다 증가해 세션을 식별하고,
      * stop 마다 증가해 진행 중 세션을 무효화한다. 폴링 루프는 시작 시 세대를 캡처하고, 결과를
      * 반영하기 전 `rssiSession == 캡처값` 을 확인 — stop/restart 로 세대가 바뀌면 그 결과를 버린다.
-     * count 누적이 없어 고아 카운트(sticky 영구정지)가 생기지 않는다.
      */
     @Volatile
     private var rssiSession = 0
@@ -139,7 +139,7 @@ class AndroidBleDeviceConnection(
         // disconnect → onConnectionStateChange(STATE_DISCONNECTED) 에서 close.
         runCatching { g.disconnect() }
         // STATE_DISCONNECTED 콜백 유실 시 gatt.close() 영구 미호출(GATT 클라이언트 누수) 방지 —
-        // bounded timeout 후 미도착이면 강제 close + 끊김 통지.
+        // 제한 시간(연결 타임아웃과 같은 10초 재사용) 안에 안 오면 강제 close + 끊김 통지.
         scope.launch {
             delay(CONNECT_TIMEOUT_MS)
             if (!closed) {
@@ -156,7 +156,7 @@ class AndroidBleDeviceConnection(
         val session = ++rssiSession // 이 폴링 세션 세대
         rssiPollingJob = scope.launch {
             // GATT 커맨드 직렬화: readRemoteRssi 전에 PHY 를 같은 코루틴에서 1회 조회 —
-            // readPhy/readRemoteRssi 가 별도 경로에서 동시에 아웃스탠딩되어 슬롯 충돌하는 것을 방지.
+            // readPhy/readRemoteRssi 가 별도 경로에서 동시에 나가 슬롯(1개)이 충돌하는 것을 방지.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val g = gatt
                 if (g != null && !closed) {
@@ -187,13 +187,13 @@ class AndroidBleDeviceConnection(
                 if (rssiSession != session) break
                 if (result != null) {
                     val (rssi, status) = result
-                    if (status == BluetoothGatt.GATT_SUCCESS && rssi != 127) {
+                    if (status == BluetoothGatt.GATT_SUCCESS && rssi != 127) { // 127 = "RSSI 없음" sentinel
                         onRssiRead?.invoke(rssi) // 이미 dispatcher 스코프 내부 → 메인 스레드로 넘어온 상태.
                     }
                 }
                 // 타임아웃(result==null)이어도 폴링을 끝내지 않고 다음 주기 재시도 —
                 // 콜백 일시 유실이 폴링 영구 정지로 이어지지 않게.
-                delay(RSSI_POLL_INTERVAL_MS) // 콜백 도착 후 100ms — 고정 주기가 아니라 응답 후 대기
+                delay(RSSI_POLL_INTERVAL_MS) // 콜백 도착 후 100ms 대기 — 실효 주기는 100ms + 응답 시간
             }
         }
     }
@@ -211,7 +211,7 @@ class AndroidBleDeviceConnection(
 
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
-        closed = true // close() 직전 closed=true 
+        closed = true // close 진행 중 도착하는 콜백부터 차단
         // close 는 권한 회수 상태에서도 반드시 실행돼야 하므로 runCatching 으로 보호.
         runCatching { gatt?.close() }
         gatt = null
@@ -261,8 +261,8 @@ class AndroidBleDeviceConnection(
                         connectTimeoutJob?.cancel()
                         // discoverServices() 호출 안 함 — RSSI 만 필요(스코프).
                         // PHY 조회(readPhy)는 여기서 하지 않는다 — 여기서 발사하면 그 응답 전에
-                        // onConnected→StartPolling→readRemoteRssi 가 먼저 나가 두 GATT 커맨드가 동시
-                        // 아웃스탠딩(슬롯 1개)이 된다. 폴링 코루틴 첫머리에서 직렬로 1회 조회한다.
+                        // onConnected→StartPolling→readRemoteRssi 가 먼저 나가 두 GATT 커맨드가
+                        // 동시에 나가 있게 된다(슬롯은 1개). 폴링 코루틴 첫머리에서 직렬로 1회 조회한다.
                         scope.launch { onConnected?.invoke() }
                     }
                 }

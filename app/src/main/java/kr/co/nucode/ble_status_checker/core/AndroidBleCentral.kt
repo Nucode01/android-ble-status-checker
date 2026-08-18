@@ -65,11 +65,15 @@ class AndroidBleCentral(
         if (scanning) return
         val leScanner = adapter?.bluetoothLeScanner ?: return
         scanner = leScanner
+        // 저지연 모드 + 같은 기기의 매 광고마다 즉시 콜백(reportDelay 0 = 배칭 없음) — 실시간 RSSI 갱신용.
         val settings = ScanSettings.Builder()
             .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
             .setReportDelay(0)
             .build()
+        // 필터 null = 모든 광고 수신(걸러내기는 앱 레벨 필터가 담당). 필터 없는 스캔은 화면이 꺼지면
+        // 결과가 제한될 수 있으나 이 앱은 포그라운드 전용이라 무방. startScan 은 어댑터가 꺼지는 중이거나
+        // 권한 회수 직후면 예외가 날 수 있어 runCatching.
         runCatching { leScanner.startScan(null, settings, scanCallback) }
             .onSuccess { scanning = true }
     }
@@ -77,7 +81,7 @@ class AndroidBleCentral(
     @SuppressLint("MissingPermission")
     override fun stopScan() {
         if (!scanning) return
-        scanner?.let { runCatching { it.stopScan(scanCallback) } }
+        scanner?.let { runCatching { it.stopScan(scanCallback) } } // 어댑터 off 진행 중 예외 방어
         scanning = false
     }
 
@@ -108,7 +112,8 @@ class AndroidBleCentral(
 
         override fun onScanFailed(errorCode: Int) {
             // 스로틀(SCAN_FAILED_SCANNING_TOO_FREQUENTLY) 등 스캔 실패를 침묵시키지 않고
-            // 에러 채널로 표면화한다. 리듀서가 isScanning 을 내리고 화면이 코드별 문구를 띄운다.
+            // 에러 채널로 표면화한다. 리듀서가 스캔과 사용자 의도(userScanEnabled)를 함께 내려
+            // 버튼이 Scan 으로 돌아가고, 화면이 코드별 문구를 띄운다.
             // 어댑터 상태 변화는 브로드캐스트 리시버가 독립적으로 감시하므로 여기서 재통지하지 않는다.
             scanning = false
             scope.launch { onScanFailed?.invoke(errorCode) }

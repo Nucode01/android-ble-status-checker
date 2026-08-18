@@ -17,7 +17,7 @@ sealed interface ScanEffect {
  * 스캔 유지 조건 = `userScanEnabled && isForeground && adapterState == on`([shouldScan]).
  * 이 3조건 게이트로 미시작/백그라운드/off·미승인에서 스캔 시작을 막는다.
  *  - ScanToggled       : userScanEnabled 반전 + 이전 실패 클리어 → 게이트 재계산(on·foreground 면 시작/정지)
- *  - ViewAppeared      : isForeground=true, userScanEnabled 유지 → 재계산(켜져 있던 스캔 재개)
+ *  - ViewAppeared      : isForeground=true, 이전 실패 클리어, userScanEnabled 유지 → 재계산(켜져 있던 스캔 재개)
  *  - ViewStopped       : isForeground=false → isScanning=false (userScanEnabled 는 유지)
  *  - AdapterStateChanged: adapterState 갱신 → 재계산(on→재개 / off→중지)
  *  - DeviceDiscovered  : 스캔 중일 때만 반영(늦게 온 콜백 무시), 같은 id 교체
