@@ -27,8 +27,8 @@ import kr.co.nucode.ble_status_checker.domain.composeAdapterState
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * [BleCentral] 의 android.bluetooth 구현(D1). 스캔 + 어댑터/위치 상태 브로드캐스트를 소유하고
- * 모든 바인더-스레드 콜백을 주입된 [dispatcher] 로 마샬링한다(D5).
+ * [BleCentral] 의 android.bluetooth 구현. 스캔 + 어댑터/위치 상태 브로드캐스트를 소유하고
+ * 모든 바인더-스레드 콜백을 주입된 [dispatcher](기본 메인 스레드)로 넘겨 실행한다.
  */
 class AndroidBleCentral(
     private val context: Context,
@@ -37,6 +37,7 @@ class AndroidBleCentral(
 
     override var onAdapterStateChanged: ((BluetoothAdapterState) -> Unit)? = null
     override var onDeviceDiscovered: ((DiscoveredDevice) -> Unit)? = null
+    override var onScanFailed: ((Int) -> Unit)? = null
 
     private val scope = CoroutineScope(dispatcher + SupervisorJob())
 
@@ -49,6 +50,9 @@ class AndroidBleCentral(
     private val scanCache = ConcurrentHashMap<String, BluetoothDevice>()
 
     private var scanner: BluetoothLeScanner? = null
+
+    /** 메인(start/stopScan)과 바인더 스레드(onScanFailed)가 함께 쓰는 플래그 → @Volatile. */
+    @Volatile
     private var scanning = false
 
     private var adapterReceiverRegistered = false
@@ -88,10 +92,10 @@ class AndroidBleCentral(
             val connectable =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) result.isConnectable else true
             // 바인더-스레드 콜백(런타임)이라 System.currentTimeMillis() 허용 — 실제 수신 시각을
-            // 마샬링 전에 캡처해야 staleness 가 dispatcher 지연에 오염되지 않는다.
+            // 메인으로 넘기기 전에 캡처해야 staleness 가 dispatcher 지연에 오염되지 않는다.
             val discovered = DiscoveredDevice(
                 id = device.address,
-                displayName = result.scanRecord?.deviceName, // device.name 재조회 안 함(D8)
+                displayName = result.scanRecord?.deviceName, // device.name 재조회 안 함
                 rssi = rssi,
                 isConnectable = connectable,
                 lastSeen = System.currentTimeMillis(),
@@ -103,11 +107,11 @@ class AndroidBleCentral(
         }
 
         override fun onScanFailed(errorCode: Int) {
-            // D6: 스로틀(SCAN_FAILED_SCANNING_TOO_FREQUENTLY) 등 스캔 실패를 침묵시키지 않고
-            // 상태로 표면화. 인터페이스에 별도 에러 채널이 없으므로 현재 어댑터 상태를 재통지해
-            // 배너가 최신 상태로 갱신되게 한다.
+            // 스로틀(SCAN_FAILED_SCANNING_TOO_FREQUENTLY) 등 스캔 실패를 침묵시키지 않고
+            // 에러 채널로 표면화한다. 리듀서가 isScanning 을 내리고 화면이 코드별 문구를 띄운다.
+            // 어댑터 상태 변화는 브로드캐스트 리시버가 독립적으로 감시하므로 여기서 재통지하지 않는다.
             scanning = false
-            scope.launch { onAdapterStateChanged?.invoke(currentAdapterState()) }
+            scope.launch { onScanFailed?.invoke(errorCode) }
         }
     }
 
@@ -126,7 +130,10 @@ class AndroidBleCentral(
         )
     }
 
-    /** 위치 서비스 on/off *상태 조회*(D7 예외 허용). API31+ 는 neverForLocation 이라 항상 true. */
+    /**
+     * 위치 서비스 on/off *상태 조회* — "위치 API 호출 금지" 원칙의 유일한 예외(실제 위치는 읽지 않는다).
+     * API31+ 는 neverForLocation 이라 항상 true.
+     */
     private fun isLocationServiceOn(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return true
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
@@ -162,6 +169,7 @@ class AndroidBleCentral(
         }
         onAdapterStateChanged = null
         onDeviceDiscovered = null
+        onScanFailed = null
         scanCache.clear()
         scope.cancel()
     }

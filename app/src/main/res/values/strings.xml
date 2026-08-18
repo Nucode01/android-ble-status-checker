@@ -12,6 +12,8 @@
     <string name="scan_toggle_stopped_cd">Stopped, tap to scan</string>
     <string name="scan_empty_searching">Searching for devices…</string>
     <string name="scan_empty_none">No devices found</string>
+    <string name="scan_error_throttled">Scan rejected: too many restarts (Android limit: 5 per 30 s). Wait ~30 s, then scan again.</string>
+    <string name="scan_error_generic">Scan failed (error %1$d)</string>
     <string name="device_unnamed">(unnamed)</string>
 
     <!-- Filter sheet -->

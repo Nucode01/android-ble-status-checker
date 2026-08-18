@@ -280,14 +280,43 @@ class ScanReducerTest {
     }
 
     @Test
-    fun scanFailed_stops_scanning_and_sets_error() {
-        val prev = on().copy(isForeground = true, isScanning = true)
-        val action = ScanAction.ScanFailed("too frequent")
+    fun scanFailed_stops_scanning_clears_intent_and_sets_code() {
+        val prev = on().copy(userScanEnabled = true, isForeground = true, isScanning = true)
+        // 6 = ScanCallback.SCAN_FAILED_SCANNING_TOO_FREQUENTLY (순수 JVM 테스트라 리터럴 사용)
+        val action = ScanAction.ScanFailed(errorCode = 6)
         val next = reduceScan(prev, action)
 
         assertFalse(next.isScanning)
-        assertEquals("too frequent", next.error)
+        assertFalse(next.userScanEnabled) // 의도도 해제 — 게이트 재계산이 자동 재시작하지 않게
+        assertEquals(6, next.scanFailureCode)
         assertEquals(ScanEffect.StopScan, scanEffect(action, prev, next))
+    }
+
+    @Test
+    fun scanFailed_then_adapterRenotified_does_not_restart_scan() {
+        // 실패 직후 어댑터 재통지(on 그대로)가 와도 자동 재시작하면 안 된다(재스로틀 루프 방지).
+        val failed = reduceScan(
+            on().copy(userScanEnabled = true, isForeground = true, isScanning = true),
+            ScanAction.ScanFailed(errorCode = 6),
+        )
+        val action = ScanAction.AdapterStateChanged(BluetoothAdapterState.on)
+        val next = reduceScan(failed, action)
+
+        assertFalse(next.isScanning)
+        assertNull(scanEffect(action, failed, next))
+    }
+
+    @Test
+    fun scanToggled_after_failure_clears_error_and_restarts() {
+        val failed = reduceScan(
+            on().copy(userScanEnabled = true, isForeground = true, isScanning = true),
+            ScanAction.ScanFailed(errorCode = 6),
+        )
+        val next = reduceScan(failed, ScanAction.ScanToggled)
+
+        assertNull(next.scanFailureCode) // 새 시작 시 이전 실패 표시 제거
+        assertTrue(next.isScanning)
+        assertEquals(ScanEffect.StartScan, scanEffect(ScanAction.ScanToggled, failed, next))
     }
 
     // endregion

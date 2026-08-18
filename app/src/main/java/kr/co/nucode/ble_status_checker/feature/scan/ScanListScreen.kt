@@ -1,5 +1,6 @@
 package kr.co.nucode.ble_status_checker.feature.scan
 
+import android.bluetooth.le.ScanCallback
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,7 +68,7 @@ import kr.co.nucode.ble_status_checker.ui.theme.rssiColor
  * 스캔(Devices) 화면. 순서는 배너 → 헤더 → 검색 → 리스트. 헤더 하단에 이름+MAC 검색 텍스트필드를
  * 둔다(Android 고유 — design-scope "filter by name or UUID"; iOS 는 필터 시트로만, 여기선 인라인).
  * RSSI/연결가능/비활성 표시 필터는 헤더의 아이콘 버튼(iOS 툴바 아이콘 대응)이 여는 시트에서 조정한다.
- * 화면 STOP/START 를 [Lifecycle] 로 관찰해 포그라운드 전용 스캔을 배선한다(D4).
+ * 화면 STOP/START 를 [Lifecycle] 로 관찰해 포그라운드 전용 스캔을 배선한다.
  *
  * staleness([DiscoveredDevice.isStale])는 경과 시간 함수라 상태 변화만으로는 갱신되지 않는다 —
  * iOS TimelineView(.periodic, by:1) 대응으로 1초 틱([produceState])을 돌려 filteredDevices/디밍을 재평가한다.
@@ -86,9 +87,9 @@ fun ScanListScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
-    // 포그라운드 전용: ON_START → 스캔 재개, ON_STOP → 중지(D4).
+    // 포그라운드 전용: ON_START → 스캔 재개, ON_STOP → 중지.
     val lifecycleOwner = LocalLifecycleOwner.current
-    // viewModel 도 key 로 — VM 교체(stale 인스턴스) 시 observer 재바인딩해 옛 VM 으로 action 전송 방지(C1).
+    // viewModel 도 key 로 — VM 교체(stale 인스턴스) 시 observer 재바인딩해 옛 VM 으로 action 전송 방지.
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -148,10 +149,10 @@ fun ScanListScreen(
             },
         )
 
-        state.error?.let { message ->
+        state.scanFailureCode?.let { code ->
             Spacer(Modifier.size(8.dp))
             Text(
-                text = message,
+                text = scanFailureMessage(code),
                 color = BleColors.StatusError,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(vertical = 4.dp),
@@ -232,7 +233,7 @@ private fun ScanHeader(
 }
 
 /**
- * 헤더 하단 검색 필드(design-scope "🔍 filter by name or UUID"). 이름 또는 MAC 부분일치를
+ * 헤더 하단 검색 필드(design-scope "filter by name or UUID"). 이름 또는 MAC 부분일치를
  * [applyScanFilter] 가 처리하며, 여기선 filter.nameContains 문자열만 편집한다.
  * BgSurface 표면 + Border 테두리로 BgBase 배경 위에서 구분되게 한다(카드와 동일 표면 계열).
  */
@@ -260,7 +261,7 @@ private fun ScanSearchField(
     )
 }
 
-/** 🔍 돋보기 글리프 — material-icons 의존 회피(Canvas 직접 그림). 원 + 손잡이 선. */
+/** 돋보기 글리프 — material-icons 의존 회피(Canvas 직접 그림). 원 + 손잡이 선. */
 @Composable
 private fun SearchGlyph() {
     Canvas(modifier = Modifier.size(16.dp)) {
@@ -382,6 +383,16 @@ private fun FilterIconButton(onClick: () -> Unit) {
             }
         }
     }
+}
+
+/**
+ * 스캔 실패 코드 → 사용자 문구. 스로틀(SCAN_FAILED_SCANNING_TOO_FREQUENTLY, 30초 5회 제한)만
+ * 대처법을 별도 안내하고 나머지는 코드 포함 일반 문구. 상수는 컴파일 타임 인라인이라 minSdk 24 에서도 안전.
+ */
+@Composable
+private fun scanFailureMessage(code: Int): String = when (code) {
+    ScanCallback.SCAN_FAILED_SCANNING_TOO_FREQUENTLY -> stringResource(R.string.scan_error_throttled)
+    else -> stringResource(R.string.scan_error_generic, code)
 }
 
 @Composable

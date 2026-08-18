@@ -5,7 +5,7 @@ import kr.co.nucode.ble_status_checker.domain.DiscoveredDevice
 import kr.co.nucode.ble_status_checker.domain.ScanFilter
 
 /**
- * 스캔 화면 인텐트(D3). Screen 생명주기 / Core 콜백 / 필터 UI 가 발생시킨다.
+ * 스캔 화면 인텐트. Screen 생명주기 / Core 콜백 / 필터 UI 가 발생시킨다.
  * (state, action) 미정의 조합은 [reduceScan] 에서 자동 무시된다.
  */
 sealed interface ScanAction {
@@ -21,12 +21,15 @@ sealed interface ScanAction {
     /** Core onDeviceDiscovered 콜백. 같은 id 면 교체(실시간 RSSI). */
     data class DeviceDiscovered(val device: DiscoveredDevice) : ScanAction
 
-    /** Core onAdapterStateChanged 콜백 또는 스캔 실패 시 재통지. */
+    /** Core onAdapterStateChanged 콜백. */
     data class AdapterStateChanged(val state: BluetoothAdapterState) : ScanAction
 
     /** 필터 UI 변경. */
     data class FilterChanged(val filter: ScanFilter) : ScanAction
 
-    /** 스캔 실패(스로틀 등) 표면화(D6). */
-    data class ScanFailed(val message: String) : ScanAction
+    /**
+     * Core onScanFailed 콜백. [errorCode] 는 ScanCallback.SCAN_FAILED_* — 리듀서는 코드만
+     * 보관하고 문구 변환은 View 가 한다(문자열 리소스 규약).
+     */
+    data class ScanFailed(val errorCode: Int) : ScanAction
 }
