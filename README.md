@@ -14,15 +14,37 @@ Android 7.0(API 24) 이상 실기기가 필요하다. 에뮬레이터는 BLE 라
 
 <!-- TODO: 실기기 스크린샷 2장 추가 -->
 
+## BLE 용어
+
+이 문서와 코드에 나오는 것만 정리했다. 이 정도면 아래 구현을 따라가는 데 충분하다.
+
+- **central / peripheral** — BLE 의 두 역할. peripheral(센서, 비콘 등)이 자신을 알리고, central 이 찾아서 연결한다. 폰 앱은 보통 central 이고 이 앱도 그렇다.
+- **광고(advertising)** — peripheral 이 연결 없이 주기적으로 뿌리는 짧은 패킷. 기기 이름, 서비스 UUID 같은 소량 정보가 실린다. 코드의 `scanRecord` 가 이 패킷의 내용이다.
+- **스캔** — 광고 패킷을 수신하는 것. 연결이 아니다. 스캔만으로 이름·RSSI·서비스 UUID 를 얻는다.
+- **GATT** — 연결한 뒤 데이터를 주고받는 프로토콜. `connectGatt()` 로 연결하면 `BluetoothGatt` 핸들을 얻고, 이후 읽기/쓰기 요청은 전부 이 핸들로 나간다. 이 앱은 GATT 로 RSSI 만 읽는다.
+- **서비스 UUID** — 기기가 제공하는 기능의 식별자(예: `180D` = Heart Rate). 광고에 실리기도 한다. 이 앱의 UUID 필터는 광고에 실린 것만 본다.
+- **RSSI** — 수신 신호 세기(dBm). 음수이고 0에 가까울수록 강하다. 대략적인 거리 감으로 쓴다.
+- **MAC 주소** — 기기 주소. BLE 4.2+ 기기는 추적 방지를 위해 주기적으로 랜덤 변경하므로, 앱 세션을 넘겨 저장·재사용하면 안 된다.
+- **PHY** — 전파를 실어 보내는 물리 계층 방식(1M/2M/Coded). 2M 은 고속, Coded 는 장거리. 심화 단계(4번)에서만 쓴다.
+
 ## 구현 순서
 
-권한 → 스캔 → 연결 → 연결 후 읽기 → 정리 순서로 정리했다. 앞 단계가 안 되면 뒷 단계도 안 된다. 각 단계에서 부딪히는 문제와 해당 코드 링크를 같이 적었다.
+권한 → 스캔 → 연결 → 연결 후 읽기 → 정리 순서로 정리했다. 앞 단계가 안 되면 뒷 단계도 안 된다. 각 단계에서 부딪히는 문제와 해당 코드 링크를 같이 적었다. 아래 코드 조각은 실제 코드에서 핵심만 남기고 단순화한 발췌다. 경합 처리와 가드 전부는 링크한 파일에 있다.
 
 ### 0. 전제: 리듀서 구조
 
 `ScanCallback`/`BluetoothGattCallback` 은 메인 스레드가 아닌 임의의 시스템 스레드(바인더 스레드)에서, 순서 보장 없이 온다. 중복으로 오기도 하고 아예 안 오기도 한다. 콜백에서 상태를 직접 고치면 레이스나 "이미 끊긴 연결에 늦게 도착한 콜백" 문제를 피하기 어렵다.
 
-그래서 이 프로젝트는 화면마다 순수 리듀서를 두고 상태 변경을 `reduce(state, action)` 으로만 한다. `when` 에 없는 (상태, 액션) 조합은 무시된다. Connecting 중에 온 RssiUpdated 를 버리는 식의 규칙이 코드에 그대로 드러난다. [`ConnectionReducer.kt`][connreducer] 상단 주석에 상태×액션 전이표가 있다. 리듀서가 순수 함수라 실기기 없이 JVM 테스트로 검증할 수 있다([`ConnectionReducerTest.kt`][conntest], [`ScanReducerTest.kt`][scantest]).
+그래서 이 프로젝트는 화면마다 순수 리듀서를 두고 상태 변경을 `reduce(state, action)` 으로만 한다. `when` 에 없는 (상태, 액션) 조합은 무시된다.
+
+```kotlin
+// ScanReducer.kt — 스캔 정지 후 늦게 도착한 스캔 결과는 상태를 그대로 반환해서 버린다.
+is ScanAction.DeviceDiscovered ->
+    if (!state.isScanning) state // 늦게 온 콜백 → 무시
+    else state.copy(devices = upsertDevice(state.devices, action.device))
+```
+
+Connecting 중에 온 RssiUpdated 를 버리는 규칙도 같은 방식으로 코드에 드러난다. [`ConnectionReducer.kt`][connreducer] 상단 주석에 상태×액션 전이표가 있다. 리듀서가 순수 함수라 실기기 없이 JVM 테스트로 검증할 수 있다([`ConnectionReducerTest.kt`][conntest], [`ScanReducerTest.kt`][scantest]).
 
 ```
 core/     android.bluetooth 래핑. 함정 처리는 대부분 여기
@@ -41,13 +63,58 @@ API 31 기준으로 권한 체계가 갈린다.
 
 주의할 것: API 30 이하는 위치 권한이 있어도 위치 서비스(GPS)가 꺼져 있으면 스캔 결과가 0건이다. 에러도 안 난다.
 
-결국 "지금 스캔 가능한가"는 어댑터 존재, 권한, 위치 서비스, on/off 브로드캐스트 네 가지를 합성해야 나온다([`AdapterStatePolicy.kt`][policy]). 상태별로 설정 화면을 안내하는 배너는 [`AdapterStatusBanner.kt`][banner], 런타임 요청 배선은 [`MainActivity.kt`][main].
+결국 "지금 스캔 가능한가"는 어댑터 존재, 권한, 위치 서비스, on/off 브로드캐스트 네 가지를 합성해야 나온다([`AdapterStatePolicy.kt`][policy]). 어댑터 on/off 변화는 콜백이 아니라 브로드캐스트로 온다.
+
+```kotlin
+// 어댑터 on/off 감시 — iOS 의 didUpdateState 같은 단일 콜백이 없어서 직접 조립한다.
+context.registerReceiver(
+    object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            if (i?.action == BluetoothAdapter.ACTION_STATE_CHANGED) { /* 상태 재합성 → 배너 갱신 */ }
+        }
+    },
+    IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+)
+```
+
+상태별로 설정 화면을 안내하는 배너는 [`AdapterStatusBanner.kt`][banner], 런타임 요청 배선은 [`MainActivity.kt`][main].
 
 ### 2. 스캔
 
 `startScan` 자체는 짧다. `SCAN_MODE_LOW_LATENCY` + `CALLBACK_TYPE_ALL_MATCHES` + `reportDelay(0)`. 나머지는 콜백 처리다([`AndroidBleCentral.kt`][central]).
 
-- 콜백은 시스템의 작업 스레드에서 온다. 상태에 반영하기 전에 메인 스레드로 넘겨서 처리한다. UI 상태는 메인 스레드만 만지게 한다는 원칙이다.
+등장 객체: `BluetoothManager` → `BluetoothAdapter` → `BluetoothLeScanner`, 그리고 결과를 받는 `ScanCallback`.
+
+```kotlin
+val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
+val adapter = manager.adapter             // null 이면 BLE 미지원 기기
+val scanner = adapter?.bluetoothLeScanner // 어댑터가 꺼져 있으면 null
+
+val scanCallback = object : ScanCallback() {
+    override fun onScanResult(callbackType: Int, result: ScanResult) {
+        if (result.rssi == 127) return // "RSSI 없음" sentinel
+        val discovered = DiscoveredDevice(
+            id = result.device.address,
+            displayName = result.scanRecord?.deviceName, // device.name 안 씀
+            rssi = result.rssi,
+            lastSeen = System.currentTimeMillis(),
+        )
+        scope.launch { onDeviceDiscovered?.invoke(discovered) } // 메인 스레드로 넘김
+    }
+
+    override fun onScanFailed(errorCode: Int) { /* 스로틀 등 — 침묵시키지 말고 화면에 표면화 */ }
+}
+
+val settings = ScanSettings.Builder()
+    .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+    .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
+    .setReportDelay(0) // 배칭 없음 — 매 광고마다 즉시 콜백
+    .build()
+scanner.startScan(null, settings, scanCallback) // 필터 null = 모든 광고 수신
+scanner.stopScan(scanCallback)                  // 정지는 시작 때 준 같은 콜백 인스턴스로
+```
+
+- 콜백은 시스템의 작업 스레드에서 온다. 상태에 반영하기 전에 메인 스레드로 넘겨서 처리한다(위의 `scope.launch`). UI 상태는 메인 스레드만 만지게 한다는 원칙이다.
 - RSSI 127은 "값 없음" sentinel이다. 걸러야 한다.
 - 이름은 `scanRecord.deviceName` 을 쓴다. `device.name` 은 CONNECT 권한과 바인더 왕복이 필요하고 연결 전엔 null인 경우가 많다.
 - 스캔 스로틀링: 30초에 5회 넘게 `startScan` 하면 무시되거나 `SCAN_FAILED_SCANNING_TOO_FREQUENTLY`(6) 로 실패한다. 스캔은 켠 채 유지하고 화면 이탈 시 정지하는 패턴으로 간다. [`ScanReducer.kt`][scanreducer] 는 게이트가 false→true 로 바뀔 때만 StartScan effect 를 내기 때문에 재발사 자체가 안 나온다. 그래도 실패하면 `onScanFailed` 코드를 화면에 띄우고, 자동 재시작은 하지 않는다.
@@ -56,7 +123,32 @@ API 31 기준으로 권한 체계가 갈린다.
 
 [`AndroidBleDeviceConnection.kt`][conn].
 
-- `connectGatt(context, false, callback, TRANSPORT_LE)`. `TRANSPORT_LE` 를 안 주면 듀얼모드 기기에서 클래식 블루투스로 붙으려다 실패할 수 있다. `autoConnect` 는 false.
+등장 객체: 스캔 결과의 `result.device`(`BluetoothDevice`)로 연결을 시작하고, `BluetoothGattCallback` 으로 결과를 받고, 반환된 `BluetoothGatt` 핸들로 이후 모든 요청을 보낸다.
+
+```kotlin
+val gattCallback = object : BluetoothGattCallback() {
+    // 연결 성공·실패·해제가 전부 이 하나의 콜백으로 온다.
+    override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+        if (status != BluetoothGatt.GATT_SUCCESS) { // 133(GATT_ERROR) 이 여기로 온다
+            gatt?.close() // 실패한 GATT 도 반드시 close — 누락하면 클라이언트 인터페이스 누수
+            onFailedToConnect?.invoke("GATT error $status")
+            return
+        }
+        when (newState) {
+            BluetoothProfile.STATE_CONNECTED -> { /* 성공 확정 */ }
+            BluetoothProfile.STATE_DISCONNECTED -> { gatt?.close() /* + 끊김 통지 */ }
+        }
+    }
+    // 연결 후 읽기 응답(onReadRemoteRssi, onPhyRead)도 이 콜백으로 온다 — 4번 참고.
+}
+
+// 반환된 핸들로 disconnect(), readRemoteRssi() 등 이후 요청을 보낸다.
+val gatt: BluetoothGatt = device.connectGatt(
+    context, /* autoConnect = */ false, gattCallback, BluetoothDevice.TRANSPORT_LE,
+)
+```
+
+- `TRANSPORT_LE` 를 안 주면 듀얼모드 기기에서 클래식 블루투스로 붙으려다 실패할 수 있다. `autoConnect` 는 false.
 - 타임아웃은 직접 건다(여기선 10초). 콜백이 안 오는 경우가 실제로 있다. 타임아웃과 콜백이 경합하므로 결과 확정은 CAS로 1회만 한다.
 - Status 133: `status != GATT_SUCCESS` 면 `gatt.close()` 하고 실패를 통지한다. 재시도는 리듀서가 결정하고([`ConnectionReducer.kt`][connreducer], 2회 캡) 재시도할 땐 새 인스턴스를 만든다([`DeviceDetailViewModel.kt`][detailvm]). 실패한 GATT 객체는 재사용하지 않는다.
 - `gatt.close()` 는 해제, 실패, 타임아웃 모든 경로에서 부른다. 누락이 쌓이면 GATT 클라이언트 인터페이스(개수 제한 있음)가 고갈돼 이후 연결이 계속 실패한다. STATE_DISCONNECTED 콜백 자체가 유실될 때를 대비한 10초 워치독도 있다.
@@ -65,7 +157,26 @@ API 31 기준으로 권한 체계가 갈린다.
 
 GATT 오퍼레이션에는 내부 큐가 없고 outstanding 슬롯이 1개다. `readRemoteRssi()` 와 `readPhy()` 를 동시에 보내면 콜백이 유실되거나 GATT_ERROR가 난다.
 
-[`AndroidBleDeviceConnection.kt`][conn] 의 폴링 코루틴이 이걸 직렬화한다. 한 코루틴에서 `readPhy()` 1회, 이후 `readRemoteRssi()` 루프. 각 커맨드는 `CompletableDeferred` 로 콜백을 기다린 뒤 다음을 보낸다. 폴링 stop/restart 시 늦게 오는 콜백은 세대 토큰 비교로 버린다. 읽기/쓰기가 많은 앱이라면 이 패턴을 커맨드 큐로 일반화하면 된다.
+[`AndroidBleDeviceConnection.kt`][conn] 의 폴링 코루틴이 이걸 직렬화한다. 한 코루틴에서 `readPhy()` 1회, 이후 `readRemoteRssi()` 루프. 각 커맨드는 `CompletableDeferred` 로 콜백을 기다린 뒤 다음을 보낸다.
+
+```kotlin
+// 폴링 코루틴 — 커맨드 하나를 보내고, 그 콜백이 도착한 뒤에만 다음 커맨드를 보낸다.
+while (isActive) {
+    val deferred = CompletableDeferred<Pair<Int, Int>>()
+    rssiDeferred = deferred
+    if (!gatt.readRemoteRssi()) break
+    val result = withTimeoutOrNull(5_000) { deferred.await() } // 콜백 대기
+    if (result != null) { /* status == GATT_SUCCESS 이고 rssi != 127 이면 반영 */ }
+    delay(100)
+}
+
+// GATT 콜백 — 대기 중인 deferred 를 완료시켜 루프를 깨운다.
+override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
+    rssiDeferred?.complete(rssi to status)
+}
+```
+
+폴링 stop/restart 시 늦게 오는 콜백은 세대 토큰 비교로 버린다. 읽기/쓰기가 많은 앱이라면 이 패턴을 커맨드 큐로 일반화하면 된다.
 
 스캔+연결 데모 범위에서는 벗어나지만 이 문제를 보여주려고 폴링을 남겨뒀다. PHY 선택(1M/2M/Coded, Android 8.0+)도 이 단계에 있다.
 
