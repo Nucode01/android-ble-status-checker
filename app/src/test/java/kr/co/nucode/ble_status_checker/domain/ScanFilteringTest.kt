@@ -39,7 +39,7 @@ class ScanFilteringTest {
 
     @Test
     fun mac_partial_match_when_displayName_null() {
-        // CC 는 displayName=null 이지만 id(MAC) 부분일치로 통과("filter by name or UUID").
+        // CC 는 displayName=null 이지만 id(MAC) 부분일치로 통과 — 이름 검색은 MAC 도 함께 본다.
         val result = applyScanFilter(devices, ScanFilter(nameContains = "CC"), now)
         assertEquals(listOf("CC"), result.map { it.id })
     }

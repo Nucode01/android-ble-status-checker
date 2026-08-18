@@ -95,8 +95,8 @@ class AndroidBleCentral(
 
             val connectable =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) result.isConnectable else true
-            // 바인더-스레드 콜백(런타임)이라 System.currentTimeMillis() 허용 — 실제 수신 시각을
-            // 메인으로 넘기기 전에 캡처해야 staleness 가 dispatcher 지연에 오염되지 않는다.
+            // 수신 시각은 콜백 도착 즉시 여기서 캡처한다 — 메인 스레드로 넘어간 뒤 찍으면
+            // dispatcher 지연이 lastSeen 에 섞여 staleness 판정이 오염된다.
             val discovered = DiscoveredDevice(
                 id = device.address,
                 displayName = result.scanRecord?.deviceName, // device.name 재조회 안 함
@@ -136,7 +136,7 @@ class AndroidBleCentral(
     }
 
     /**
-     * 위치 서비스 on/off *상태 조회* — "위치 API 호출 금지" 원칙의 유일한 예외(실제 위치는 읽지 않는다).
+     * 위치 서비스 on/off *상태 조회*만 한다 — 실제 위치는 읽지 않는다(이 앱은 위치 데이터가 필요 없다).
      * API31+ 는 neverForLocation 이라 항상 true.
      */
     private fun isLocationServiceOn(): Boolean {
