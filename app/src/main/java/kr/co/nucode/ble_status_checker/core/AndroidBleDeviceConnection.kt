@@ -193,7 +193,7 @@ class AndroidBleDeviceConnection(
                 }
                 // 타임아웃(result==null)이어도 폴링을 끝내지 않고 다음 주기 재시도 —
                 // 콜백 일시 유실이 폴링 영구 정지로 이어지지 않게.
-                delay(RSSI_POLL_INTERVAL_MS) // 콜백 도착 후 1초
+                delay(RSSI_POLL_INTERVAL_MS) // 콜백 도착 후 100ms — 고정 주기가 아니라 응답 후 대기
             }
         }
     }
@@ -324,7 +324,7 @@ class AndroidBleDeviceConnection(
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 10_000L
-        const val RSSI_POLL_INTERVAL_MS = 1_000L
+        const val RSSI_POLL_INTERVAL_MS = 100L
         const val RSSI_CALLBACK_TIMEOUT_MS = 5_000L
     }
 }
