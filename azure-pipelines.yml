@@ -73,4 +73,3 @@ steps:
       git push "git@github.com:Nucode01/android-ble-status-checker.git" HEAD:main
     displayName: GitHub 미러
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
-    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
