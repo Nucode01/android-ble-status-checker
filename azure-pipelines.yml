@@ -1,0 +1,76 @@
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  # 미러 push 에 전체 히스토리가 필요하다 — 기본 shallow fetch 로는 push 가 거부된다.
+  - checkout: self
+    fetchDepth: 0
+
+  # AGP 8.13 은 JDK 17 이상에서 실행된다(앱 바이트코드 타깃 11 과 별개).
+  - task: JavaToolInstaller@0
+    displayName: JDK 17
+    inputs:
+      versionSpec: '17'
+      jdkArchitectureOption: x64
+      jdkSourceOption: PreInstalled
+
+  - task: Cache@2
+    displayName: Gradle 캐시
+    inputs:
+      key: 'gradle | "$(Agent.OS)" | **/gradle-wrapper.properties, **/libs.versions.toml'
+      restoreKeys: 'gradle | "$(Agent.OS)"'
+      path: $(HOME)/.gradle/caches
+
+  - script: ./gradlew assembleDebug testDebugUnitTest
+    displayName: 컴파일 + 단위 테스트
+
+  - task: PublishTestResults@2
+    displayName: 테스트 결과 게시
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: '**/build/test-results/**/TEST-*.xml'
+      testRunTitle: Unit tests
+
+  # MissingTranslation(values-ko 누락), MissingPermission, NewApi 를 잡는다.
+  - script: ./gradlew lintDebug
+    displayName: Android Lint
+
+  # docs/, CLAUDE.md, .cidd/ 는 gitignore 대상이라 공개 저장소에서 깨진 참조가 된다.
+  - script: |
+      set -e
+      hits=$(grep -rn --include='*.kt' --include='*.md' -E '(docs/|\.cidd/|CLAUDE\.md)' README.md app/src | grep -v 'http' || true)
+      if [ -n "$hits" ]; then
+        echo "gitignore 대상 경로를 참조하는 곳이 있다:"
+        echo "$hits"
+        exit 1
+      fi
+    displayName: 죽은 참조 가드
+
+  # APK 아티팩트는 게시하지 않는다. CI 에이전트는 매번 새로 뜨면서 debug 키스토어를 새로
+  # 생성하므로 빌드마다 서명이 달라지고, 실기기에 덮어 설치할 때 서명 불일치로 실패한다.
+  # 이 저장소 사용자는 전부 안드로이드 개발자라 로컬 assembleDebug 가 더 빠르고 확실하다.
+
+  # 미러 인증은 deploy key(SSH). 저장소 하나에만 붙고 만료가 없어서 토큰 갱신도 조직 승인도 없다.
+  # 개인키는 Azure 의 Library → Secure files 에 mirror_key 라는 이름으로 올린다.
+  - task: InstallSSHKey@0
+    displayName: 미러용 SSH 키 설치
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    inputs:
+      knownHostsEntry: 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl'
+      sshKeySecureFile: mirror_key
+
+  # 모든 검사를 통과한 main 만 공개 저장소로 나간다.
+  # force 를 쓰지 않는다 — GitHub 이 갈라졌으면 조용히 덮지 말고 실패해서 알려야 한다.
+  # 주소를 여기 직접 쓴다 — deploy key 가 이 저장소 하나에만 묶여 있어 다른 곳으로는 못 보낸다.
+  - script: |
+      set -e
+      git push "git@github.com:Nucode01/android-ble-status-checker.git" HEAD:main
+    displayName: GitHub 미러
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
