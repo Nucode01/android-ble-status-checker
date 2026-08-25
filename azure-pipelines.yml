@@ -68,8 +68,10 @@ steps:
   # 모든 검사를 통과한 main 만 공개 저장소로 나간다.
   # force 를 쓰지 않는다 — GitHub 이 갈라졌으면 조용히 덮지 말고 실패해서 알려야 한다.
   # 주소를 여기 직접 쓴다 — deploy key 가 이 저장소 하나에만 묶여 있어 다른 곳으로는 못 보낸다.
+  # 대상 ref 를 refs/heads/main 으로 완전히 적는다 — CI 는 detached HEAD 로 체크아웃하므로
+  # HEAD 가 브랜치가 아닌 커밋 객체다. 축약형(HEAD:main)은 원격에 main 이 없으면 추론에 실패한다.
   - script: |
       set -e
-      git push "git@github.com:Nucode01/android-ble-status-checker.git" HEAD:main
+      git push "git@github.com:Nucode01/android-ble-status-checker.git" HEAD:refs/heads/main
     displayName: GitHub 미러
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
