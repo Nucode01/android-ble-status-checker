@@ -98,7 +98,7 @@ class DeviceDetailViewModel(
         val preferred = _uiState.value.preferredPhy
         val next = connectionFactory(device).apply {
             onConnected = { send(ConnectionAction.DidConnect) }
-            onFailedToConnect = { message -> send(ConnectionAction.DidFailToConnect(message)) }
+            onFailedToConnect = { reason -> send(ConnectionAction.DidFailToConnect(reason)) }
             onDisconnected = { send(ConnectionAction.DidDisconnect) }
             onRssiRead = { rssi -> send(ConnectionAction.RssiUpdated(rssi)) }
             onPhyChanged = { phy -> send(ConnectionAction.PhyUpdated(phy)) }

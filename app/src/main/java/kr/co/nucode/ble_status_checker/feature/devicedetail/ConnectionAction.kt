@@ -1,6 +1,7 @@
 package kr.co.nucode.ble_status_checker.feature.devicedetail
 
 import kr.co.nucode.ble_status_checker.domain.BlePhy
+import kr.co.nucode.ble_status_checker.domain.ConnectFailure
 
 /**
  * 기기 상세(연결) 화면 인텐트. 버튼 탭 / Core 콜백 / 화면 생명주기가 발생시킨다.
@@ -20,7 +21,7 @@ sealed interface ConnectionAction {
     data object DidConnect : ConnectionAction
 
     /** Core onFailedToConnect 콜백. 재시도/실패 결정은 리듀서 몫. */
-    data class DidFailToConnect(val message: String) : ConnectionAction
+    data class DidFailToConnect(val reason: ConnectFailure) : ConnectionAction
 
     /** Core onDisconnected 콜백. */
     data object DidDisconnect : ConnectionAction

@@ -14,6 +14,9 @@
     <string name="scan_empty_none">발견된 기기 없음</string>
     <string name="scan_error_throttled">스캔 거부됨: 너무 잦은 재시작 (Android 제한: 30초당 5회). 30초쯤 뒤 다시 스캔하세요.</string>
     <string name="scan_error_generic">스캔 실패 (에러 %1$d)</string>
+    <string name="connect_error_not_started">연결을 시작하지 못했습니다. 블루투스와 권한을 확인하세요.</string>
+    <string name="connect_error_timeout">연결 시간이 초과됐습니다. 기기가 범위를 벗어났거나 연결을 받지 않는 상태일 수 있습니다.</string>
+    <string name="connect_error_gatt">연결 실패 (GATT 오류 %1$d)</string>
     <string name="device_unnamed">(이름 없음)</string>
 
     <!-- 필터 시트 -->

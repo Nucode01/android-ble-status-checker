@@ -39,7 +39,7 @@ fun reduceConnection(state: ConnectionState, action: ConnectionAction): Connecti
         ConnectionAction.DidConnect -> ConnectionState.Connected(rssi = null)
         is ConnectionAction.DidFailToConnect ->
             if (state.attempt < MAX_ATTEMPTS) ConnectionState.Connecting(attempt = state.attempt + 1)
-            else ConnectionState.Failed(message = action.message)
+            else ConnectionState.Failed(reason = action.reason)
         ConnectionAction.DisconnectTapped -> ConnectionState.Disconnecting
         else -> state // DidDisconnect / RssiUpdated 등 늦게 온 콜백 무시
     }

@@ -1,5 +1,6 @@
 package kr.co.nucode.ble_status_checker.feature.devicedetail
 
+import kr.co.nucode.ble_status_checker.domain.ConnectFailure
 import kr.co.nucode.ble_status_checker.domain.ConnectionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -59,7 +60,7 @@ class ConnectionReducerTest {
     @Test
     fun connecting1_didFail_retries_to_connecting2_and_emits_retry() {
         val prev = ConnectionState.Connecting(1)
-        val action = ConnectionAction.DidFailToConnect("GATT error 133")
+        val action = ConnectionAction.DidFailToConnect(ConnectFailure.GattError(133))
         val next = reduceConnection(prev, action)
 
         assertEquals(ConnectionState.Connecting(2), next)
@@ -69,10 +70,10 @@ class ConnectionReducerTest {
     @Test
     fun connecting2_didFail_goes_failed_and_emits_no_effect() {
         val prev = ConnectionState.Connecting(2)
-        val action = ConnectionAction.DidFailToConnect("GATT error 133")
+        val action = ConnectionAction.DidFailToConnect(ConnectFailure.GattError(133))
         val next = reduceConnection(prev, action)
 
-        assertEquals(ConnectionState.Failed("GATT error 133"), next)
+        assertEquals(ConnectionState.Failed(ConnectFailure.GattError(133)), next)
         // 캡 도달 — 재시도 없음, effect 없음.
         assertNull(effect(action, prev))
     }
@@ -184,7 +185,7 @@ class ConnectionReducerTest {
 
     @Test
     fun failed_retryTapped_reconnects_to_connecting1_and_emits_startConnect() {
-        val prev = ConnectionState.Failed("GATT error 133")
+        val prev = ConnectionState.Failed(ConnectFailure.GattError(133))
         val next = reduceConnection(prev, ConnectionAction.RetryTapped)
 
         assertEquals(ConnectionState.Connecting(1), next)
@@ -193,7 +194,7 @@ class ConnectionReducerTest {
 
     @Test
     fun failed_ignores_unrelated_actions() {
-        val prev = ConnectionState.Failed("x")
+        val prev = ConnectionState.Failed(ConnectFailure.Timeout)
         assertEquals(prev, reduceConnection(prev, ConnectionAction.DidConnect))
         assertEquals(prev, reduceConnection(prev, ConnectionAction.RssiUpdated(-50)))
         assertEquals(prev, reduceConnection(prev, ConnectionAction.DisconnectTapped))

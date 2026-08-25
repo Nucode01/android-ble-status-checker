@@ -14,6 +14,9 @@
     <string name="scan_empty_none">No devices found</string>
     <string name="scan_error_throttled">Scan rejected: too many restarts (Android limit: 5 per 30 s). Wait ~30 s, then scan again.</string>
     <string name="scan_error_generic">Scan failed (error %1$d)</string>
+    <string name="connect_error_not_started">Could not start the connection. Check Bluetooth and permissions.</string>
+    <string name="connect_error_timeout">Connection timed out. The device may be out of range or not accepting connections.</string>
+    <string name="connect_error_gatt">Connection failed (GATT error %1$d)</string>
     <string name="device_unnamed">(unnamed)</string>
 
     <!-- Filter sheet -->

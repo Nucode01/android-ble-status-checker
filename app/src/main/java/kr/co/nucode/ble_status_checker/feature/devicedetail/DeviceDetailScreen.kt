@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kr.co.nucode.ble_status_checker.R
 import kr.co.nucode.ble_status_checker.domain.BlePhy
+import kr.co.nucode.ble_status_checker.domain.ConnectFailure
 import kr.co.nucode.ble_status_checker.domain.ConnectionState
 import kr.co.nucode.ble_status_checker.ui.theme.BleColors
 import kr.co.nucode.ble_status_checker.ui.theme.MonoFontFamily
@@ -134,7 +135,7 @@ fun DeviceDetailScreen(
         // 버튼이 시스템 내비게이션 바에 가리지 않게(정석 edge-to-edge). 배경은 Column 이 화면 끝까지 유지.
         Column(modifier = Modifier.navigationBarsPadding()) {
             (state as? ConnectionState.Failed)?.let { failed ->
-                ErrorBanner(message = failed.message)
+                ErrorBanner(message = connectFailureMessage(failed.reason))
                 Spacer(Modifier.height(12.dp))
             }
 
@@ -372,6 +373,17 @@ private fun SignalBar(state: ConnectionState) {
 // endregion
 
 // region 에러 배너 + Connect 버튼
+
+/**
+ * 실패 원인(순수 값) → 표시 문구. 순수 계층은 원인만 들고 문구는 여기서 만든다.
+ * GATT status 는 숫자를 그대로 보여준다 — 133 은 검색해서 찾아보게 되는 값이라 감추지 않는다.
+ */
+@Composable
+private fun connectFailureMessage(reason: ConnectFailure): String = when (reason) {
+    ConnectFailure.NotStarted -> stringResource(R.string.connect_error_not_started)
+    ConnectFailure.Timeout -> stringResource(R.string.connect_error_timeout)
+    is ConnectFailure.GattError -> stringResource(R.string.connect_error_gatt, reason.status)
+}
 
 @Composable
 private fun ErrorBanner(message: String) {

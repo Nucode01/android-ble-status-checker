@@ -9,6 +9,7 @@ import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
 import kr.co.nucode.ble_status_checker.domain.BlePhy
+import kr.co.nucode.ble_status_checker.domain.ConnectFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +39,7 @@ class AndroidBleDeviceConnection(
 ) : BleDeviceConnection {
 
     override var onConnected: (() -> Unit)? = null
-    override var onFailedToConnect: ((String) -> Unit)? = null
+    override var onFailedToConnect: ((ConnectFailure) -> Unit)? = null
     override var onDisconnected: (() -> Unit)? = null
     override var onRssiRead: ((Int) -> Unit)? = null
     override var onPhyChanged: ((BlePhy) -> Unit)? = null
@@ -111,7 +112,7 @@ class AndroidBleDeviceConnection(
             // connectGatt 실패(권한 회수/null 반환) → 실패 통지 + 정리.
             if (connectResolved.compareAndSet(false, true)) {
                 closeGatt()
-                notifyTerminal { onFailedToConnect?.invoke("connect failed") }
+                notifyTerminal { onFailedToConnect?.invoke(ConnectFailure.NotStarted) }
             }
             return
         }
@@ -121,7 +122,7 @@ class AndroidBleDeviceConnection(
             delay(CONNECT_TIMEOUT_MS)
             if (connectResolved.compareAndSet(false, true)) {
                 closeGatt()
-                notifyTerminal { onFailedToConnect?.invoke("connect timeout") }
+                notifyTerminal { onFailedToConnect?.invoke(ConnectFailure.Timeout) }
             }
         }
     }
@@ -243,7 +244,7 @@ class AndroidBleDeviceConnection(
                     if (connectResolved.compareAndSet(false, true)) {
                         connectTimeoutJob?.cancel()
                         closeGatt()
-                        notifyTerminal { onFailedToConnect?.invoke("GATT error $status") }
+                        notifyTerminal { onFailedToConnect?.invoke(ConnectFailure.GattError(status)) }
                     }
                 } else {
                     // 연결 후 에러 드롭 → 끊김으로 처리(closed 가드로 재진입 차단). 정상 disconnect 경로와 정합.

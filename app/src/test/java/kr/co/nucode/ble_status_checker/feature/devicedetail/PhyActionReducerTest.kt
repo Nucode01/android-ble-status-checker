@@ -1,6 +1,7 @@
 package kr.co.nucode.ble_status_checker.feature.devicedetail
 
 import kr.co.nucode.ble_status_checker.domain.BlePhy
+import kr.co.nucode.ble_status_checker.domain.ConnectFailure
 import kr.co.nucode.ble_status_checker.domain.ConnectionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,7 +19,7 @@ class PhyActionReducerTest {
         ConnectionState.Connecting(attempt = 1),
         ConnectionState.Connected(rssi = -50),
         ConnectionState.Disconnecting,
-        ConnectionState.Failed(message = "x"),
+        ConnectionState.Failed(reason = ConnectFailure.Timeout),
     )
 
     @Test

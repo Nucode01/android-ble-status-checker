@@ -1,6 +1,7 @@
 package kr.co.nucode.ble_status_checker.core
 
 import kr.co.nucode.ble_status_checker.domain.BlePhy
+import kr.co.nucode.ble_status_checker.domain.ConnectFailure
 
 /**
  * 단일 기기 GATT 연결 + 실시간 RSSI 폴링. 소유자는 DeviceDetailViewModel 단독.
@@ -10,7 +11,8 @@ import kr.co.nucode.ble_status_checker.domain.BlePhy
  */
 interface BleDeviceConnection {
     var onConnected: (() -> Unit)?
-    var onFailedToConnect: ((String) -> Unit)?
+    /** 실패 원인만 전달한다 — 표시 문구는 View 가 만든다. */
+    var onFailedToConnect: ((ConnectFailure) -> Unit)?
     var onDisconnected: (() -> Unit)?
     var onRssiRead: ((Int) -> Unit)?
 
