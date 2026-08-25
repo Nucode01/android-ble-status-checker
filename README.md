@@ -206,6 +206,12 @@ RSSI(dBm)는 0에 가까울수록 강하다. 화면 표시 기준은 아래와 �
 
 스캔/연결/RSSI의 실제 동작 확인은 실기기에서만 가능하다. 리듀서와 domain은 순수 함수라 BLE 없이 로컬 테스트로 돈다.
 
+## 라이선스
+
+MIT — [LICENSE](LICENSE) 참고.
+
+Copyright (c) 2026 NUCODE. 작성: Jay Kim([@pdev-jay](https://github.com/pdev-jay)).
+
 [scanreducer]: app/src/main/java/kr/co/nucode/ble_status_checker/feature/scan/ScanReducer.kt
 [central]: app/src/main/java/kr/co/nucode/ble_status_checker/core/AndroidBleCentral.kt
 [conn]: app/src/main/java/kr/co/nucode/ble_status_checker/core/AndroidBleDeviceConnection.kt
